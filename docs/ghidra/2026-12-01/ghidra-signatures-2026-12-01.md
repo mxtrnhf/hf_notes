@@ -10,9 +10,9 @@ names/types and return types instead of only auditing name/plate.
 
 | metric | count |
 |---|---:|
-| functions processed | 190 |
-| signatures changed | 177 |
-| renames | 25 |
+| functions processed | 240 |
+| signatures changed | 223 |
+| renames | 27 |
 | remaining `undefined` in these signatures | 0 |
 | remaining `param_` in these signatures | 0 |
 
@@ -49,6 +49,9 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
 - batch 0014: 20 functions
 - batch 0015: 20 functions
 - batch 0016: 10 functions
+- batch 0017: 20 functions
+- batch 0018: 20 functions
+- batch 0019: 10 functions
 
 ## Signature highlights
 
@@ -131,3 +134,25 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
   the first 20 of these 50 were being applied, silently reverting them. They
   were re-applied and the whole 50 re-verified live afterwards (0 `undefined`,
   0 `param_`), then saved.
+
+## Follow-up batches 0017-0019 (50 functions)
+
+- Renames: `uncompressFile?` -> `Zip_UncompressCurrentFile`,
+  `FID_conflict:~vector<...>` -> `VectorStride8_Destructor`; old names preserved
+  at the top of the plates.
+- Zip/zlib: `Music_Load`/`Stream_Load` return `int`, `Zip_ReadLocalFileHeader`
+  and `Zip_ReadCentralDirectoryEntry` got their out-pointer sets typed
+  (`nameLength/dataOffset/extraLength`, header/disk/name/extra/comment buffers),
+  `Zip_OpenCurrentFile` got `method/level/raw/password`, and `Inflate_BuildTable`
+  got `tableType/codeLengths/codeCount/table/tableCount/workOffsets`.
+- Input: `Input_PushEvent`, `Input_KeyDown`, `Input_UpdateMouseAim`,
+  `Input_UpdateStickAim`, `Input_DispatchPadDirectionKey`,
+  `Input_InitRawInputDevices` got concrete HGE/state/key/flag parameters.
+- Serialization: `HashMap_InsertStringKey` was already typed;
+  `HashMap_InsertStringPairKeyAlt` and `IStream_ExtractStringToken` got
+  map/out/key and stream/out parameters; `lProperty_WriteField` returns `bool`.
+- Vectors/Joints: `VectorStride32_InsertCopy`, `VectorStride40_InsertMove(_2)`,
+  `VectorStride3_Insert`, `VectorStride272_InsertCopy`, `VectorLinkPair_InsertCopy`
+  got vector/position/value parameters and element-pointer returns.
+- Batches were saved after each 20; the whole 50 was re-verified after the final
+  save (0 `undefined`, 0 `param_`).
