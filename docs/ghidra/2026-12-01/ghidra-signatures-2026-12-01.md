@@ -10,9 +10,9 @@ names/types and return types instead of only auditing name/plate.
 
 | metric | count |
 |---|---:|
-| functions processed | 240 |
-| signatures changed | 223 |
-| renames | 27 |
+| functions processed | 340 |
+| signatures changed | 323 |
+| renames | 61 |
 | remaining `undefined` in these signatures | 0 |
 | remaining `param_` in these signatures | 0 |
 
@@ -52,6 +52,7 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
 - batch 0017: 20 functions
 - batch 0018: 20 functions
 - batch 0019: 10 functions
+- batches 0020-0029: 100 functions (GLM-5.3 reviewed)
 
 ## Signature highlights
 
@@ -156,3 +157,30 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
   got vector/position/value parameters and element-pointer returns.
 - Batches were saved after each 20; the whole 50 was re-verified after the final
   save (0 `undefined`, 0 `param_`).
+
+## Follow-up batches 0020-0029 (100 functions)
+
+- Container/sort helpers: `VectorStride72_InsertMove/InsertCopy`,
+  `VectorStride8_InsertMapValueRange`, `VectorStride40_InsertMove(_2)`,
+  `VectorStride3_Insert`, `VectorStride272_InsertCopy`,
+  `PointerRange_IntroSortByNameAndPosition`,
+  `Sort_HeapSiftByNameAndPosition`, `Sort_NameRecordRangeFlagged`,
+  `Collections_HaveEqualElements(_Alt)`, `String_GrowReplaceRange`.
+- RbTree constructors: `RbTreeStride64_ConstructNodeAlt`,
+  `_EscadraKey`, `_EscadraKeyAlt` return `void *` and take
+  `treeHeader/out/key/value`.
+- Zip/input/GUI: zip out-pointers, input key/state parameters, and a large GUI
+  batch (`Gui_*`, `Dialog_*`, `Font_*`, `Landing_*`, `Order_*`, `Map_RenderSky`,
+  `Gui_CreateRadioPanel`, `Gui_BuildQuitMenu`, ...) got concrete receivers and
+  `void`/`bool` returns.
+- Math/physics: `Math_RayCircleIntersection` (packed `ulonglong` result),
+  `Math_CircleCircleIntersections` (returns 0/1/2), `Math_ValidateVec2Pair`,
+  `Math_CreatureBodyDistance`, `MapObject_DistanceToSweptPath`,
+  `Gfx_WorldToScreenShaken`, `Grid2D_MergeAdjacentCells`.
+- Review: the 100 signatures were then handed to a READ-ONLY GLM-5.3 reviewer.
+  Verdicts: 66 OK / 18 WEAK / 16 WRONG. All 16 WRONG and 16 WEAK entries were
+  corrected from the reviewer evidence and re-verified; see
+  `review/glm_signature_review.md` and `review/glm_signature_review_resolution.md`.
+- Reliability note: two partial program reloads during this run reverted the
+  first group twice; it was re-applied and the full 100 re-verified after the
+  final save (0 `undefined`, 0 `param_`).
