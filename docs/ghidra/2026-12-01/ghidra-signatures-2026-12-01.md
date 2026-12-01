@@ -10,9 +10,9 @@ names/types and return types instead of only auditing name/plate.
 
 | metric | count |
 |---|---:|
-| functions processed | 120 |
-| signatures changed | 117 |
-| renames | 17 |
+| functions processed | 140 |
+| signatures changed | 136 |
+| renames | 18 |
 | remaining `undefined` in these signatures | 0 |
 | remaining `param_` in these signatures | 0 |
 
@@ -45,6 +45,7 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
 - batch 0010: 20 functions
 - batch 0011: 20 functions
 - batch 0012: 20 functions (follow-up)
+- batch 0013: 20 functions (follow-up)
 
 ## Signature highlights
 
@@ -91,4 +92,18 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
 - `StrategicFleet_FindNearestHostileEscadra` now returns `Escadra *`,
   `Escadra_FindLandingShipNode` returns `Node *`.
 - `Escadra_MergeAdjacentFleet` / `Escadra_OnElementRemoved` typed `bool` from their 0/1 returns.
+- Batch verified live: 0 `undefined`, 0 `param_`; program saved.
+
+## Follow-up batch 0013 (20 functions)
+
+- `LoadParticle?` renamed `FX_LoadParticle`; old name preserved in the plate.
+- FX family typed: `FX_LoadParticle`, `FX_CreateWithFrameSets`,
+  `FX_CreateRegisteredWithFrameSets`, `FX_CreateFromMediaFile` now return `FX *`;
+  `FX_RenderParticles` / `FX_SimulateParticles` / `FX_SetupParticleEmission`
+  got concrete parameter lists from their plates.
+- `CreateMapAircraftGroup` and `CreateFrameFragments` typed `bool` (0/1 returns).
+- `AddAmmoToLocation` returns `int` (items actually added).
+- `Trail_CreateForBody` returns `void *`, `CreateFrameFragments` / `BreakUpFrame`
+  got `Frame *` receivers, `Escadra_PlanRouteToPoint` / `Escadra_PredictPosition`
+  take `Vec2 *` out/destination points.
 - Batch verified live: 0 `undefined`, 0 `param_`; program saved.
