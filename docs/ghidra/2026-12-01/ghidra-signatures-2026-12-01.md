@@ -2,7 +2,7 @@
 
 Program: `Highfleet.exe.unpacked.exe` v1.163 (project `HighfleetServer`), image base `0x140000000`.
 
-Continuation of the 2026-12-01 plate-audit pipeline (`/tmp/opencode/plate_audit/`, 120 audited, 650 pending).
+Continuation of the 2026-12-01 plate-audit pipeline (`/tmp/opencode/plate_audit/`, 120 audited).
 This pass takes the next 100 pending functions and, per reviewer feedback, fills in parameter
 names/types and return types instead of only auditing name/plate.
 
@@ -10,9 +10,9 @@ names/types and return types instead of only auditing name/plate.
 
 | metric | count |
 |---|---:|
-| functions processed | 100 |
-| signatures changed | 97 |
-| renames | 14 |
+| functions processed | 120 |
+| signatures changed | 117 |
+| renames | 17 |
 | remaining `undefined` in these signatures | 0 |
 | remaining `param_` in these signatures | 0 |
 
@@ -44,6 +44,7 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
 - batch 0009: 20 functions
 - batch 0010: 20 functions
 - batch 0011: 20 functions
+- batch 0012: 20 functions (follow-up)
 
 ## Signature highlights
 
@@ -77,3 +78,17 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
 - Re-read every one of the 100 stored prototypes from the live program: 0 `undefined`, 0 `param_`.
 - Program saved after each 20-function batch (5 saves); `!ClickFunc` (0x14012f120) not touched.
 - No in-game validation; all changes are static-analysis types.
+
+## Follow-up batch 0012 (20 functions)
+
+- `Missile_HandleImpact` (was `handleMissileIntercepts`), `Sound_UpdateRefuelingLoop`
+  (was `handleRefuelingNoises?`), `Map_DrawContactStatus` (was `checkJammed?`) renamed;
+  old names preserved at the top of their plates.
+- `StrategicFleet_SelectPursuitTarget` stored three parameters but its only caller passes one;
+  reduced to `void (Escadra *)`.
+- `Editor_BuyPartFromLibraries` returns a pointer (callers store it); typed `void *` with
+  `editorContext, partId, count, flag`.
+- `StrategicFleet_FindNearestHostileEscadra` now returns `Escadra *`,
+  `Escadra_FindLandingShipNode` returns `Node *`.
+- `Escadra_MergeAdjacentFleet` / `Escadra_OnElementRemoved` typed `bool` from their 0/1 returns.
+- Batch verified live: 0 `undefined`, 0 `param_`; program saved.
