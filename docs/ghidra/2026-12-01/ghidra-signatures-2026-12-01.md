@@ -10,9 +10,9 @@ names/types and return types instead of only auditing name/plate.
 
 | metric | count |
 |---|---:|
-| functions processed | 140 |
-| signatures changed | 136 |
-| renames | 18 |
+| functions processed | 190 |
+| signatures changed | 177 |
+| renames | 25 |
 | remaining `undefined` in these signatures | 0 |
 | remaining `param_` in these signatures | 0 |
 
@@ -46,6 +46,9 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
 - batch 0011: 20 functions
 - batch 0012: 20 functions (follow-up)
 - batch 0013: 20 functions (follow-up)
+- batch 0014: 20 functions
+- batch 0015: 20 functions
+- batch 0016: 10 functions
 
 ## Signature highlights
 
@@ -107,3 +110,24 @@ Every rename keeps the old name at the top of the plate as `(was <old>)`.
   got `Frame *` receivers, `Escadra_PlanRouteToPoint` / `Escadra_PredictPosition`
   take `Vec2 *` out/destination points.
 - Batch verified live: 0 `undefined`, 0 `param_`; program saved.
+
+## Follow-up batches 0014-0016 (50 functions)
+
+- Renames: `loadFxParticle?` -> `FX_LoadDefinition`, `radioBandNoises` ->
+  `Sound_UpdateRadioBandNoises`, `makeSoundsForMapInstruments` ->
+  `Sound_UpdateMapInstruments`, `?SellPartToShop` -> `SellPartToShop`,
+  `copyVariousEscadraBulk` -> `Body_ConfigureGuiShell`, `displayLableRotation?` ->
+  `Text_DrawRotatedLabel`; old names preserved at the top of the plates.
+- Gui virtuals typed `bool` from their 0/1 returns (`Gui_StartElementDrag`,
+  `Gui_ActivateElement`, `Gui_OnHoverEnter`, `Gui_DeactivateElement`,
+  `Gui_DragValueByDelta`, `Slider_DragValueToCursor`, ...).
+- FX/Gfx: `FX_LoadDefinition` and the frame-set creators return `FX *`;
+  `GfxQuad_Constructor` / quad setters already had concrete `GfxQuad *` layouts.
+- Resource layer: `Resource_ParseNextToken` returns `int`; `HGE_RandFloat` /
+  `HGE_RandInt` / `HGE_RandSeed` got `min/max` and `seed` parameters;
+  `TextGrid_ParseResourceBlock` / `URFont_ParseResourceBlock` got
+  `parser/state/name/value` parameters.
+- **Reload incident:** the program was reloaded at the check-in boundary while
+  the first 20 of these 50 were being applied, silently reverting them. They
+  were re-applied and the whole 50 re-verified live afterwards (0 `undefined`,
+  0 `param_`), then saved.
