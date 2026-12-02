@@ -119,7 +119,7 @@ The safe order is: set the strings and fields, call `+0x88` to load the sprites,
 
 The original HGBB shop offer used a **grandchild label** under an invisible parent. The supplies-room pass draws its direct children, so the label was never visible. Ammo Extended's proven shop grid ([`shop.rs`](https://github.com/logdot/ammo-extended/blob/main/ammo_extended/src/shop.rs)) uses one **direct room child** that owns the label, background and font. CCU keeps that direct-child layout but does **not** call the initializer.
 
-CCU v0.2.33 (14-slot call) was rolled back; v0.2.34 restored the older 12-argument call; v0.2.35, the installed build, avoids the initializer entirely. It uses `allocate_gui` + `attach_child`, writes the fields the initializer would have written, then calls `GUI::Load` (`0x140163110`) and `Gui_LayoutText` (`0x1401636d0`), both register-only calls. It also clears `gui` on the offer so room-space picking works and clones a native `SUPPLIES_AMMO_ICON` tooltip; the full hover chain is in the [supplies-room hover/tooltip page](supplies-room-hover-tooltip.md).
+CCU v0.2.33 (14-slot call) was rolled back; v0.2.34 restored the older 12-argument call; v0.2.35, the installed build, avoids the initializer entirely. It uses `allocate_gui` + `attach_child`, writes the fields the initializer would have written, then calls `GUI::Load` (`0x140163110`) and `Gui_LayoutText` (`0x1401636d0`), both register-only calls. It also clears `gui` on the offer so room-space picking works; the tooltip is now a manual native-shaped child (v0.2.55), not a cloned native child. The full hover chain is in the [supplies-room hover/tooltip page](supplies-room-hover-tooltip.md).
 
 The direct field construction writes:
 
@@ -130,9 +130,9 @@ The direct field construction writes:
 
 The offer is one direct `SUPPLIES_HGBB` child with:
 
-* the `HGBB_ICON` background sprite; the native tooltip clone supplies the translucent box, font and text grid;
+* the `HGBB_ICON` background sprite; the manual tooltip child supplies the translucent box, font and rich-text grid;
 * `stage = 4`, `align = 2`;
-* the cloned native tooltip's mesh uses `mesh_render = 1` and `mesh_color = 0x77000000`;
+* the manual tooltip's mesh uses `mesh_render = 1` and `mesh_color = 0x77000000`;
 * the label markup:
 
 ```text
