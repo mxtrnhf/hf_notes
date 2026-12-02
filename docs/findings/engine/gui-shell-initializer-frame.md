@@ -165,4 +165,4 @@ Animation HGBB_ICON
 }
 ```
 
-The 64 x 64 animation is drawn at texture size; scale it by `53 / 64 * 1.4` to match a native 53 px icon. The control box stays at `10.6 x 10.8` room units. The full resource and diagnostic detail is in [supplies-room hover/tooltip](supplies-room-hover-tooltip.md#custom-icon-texture).
+The 64 x 64 animation is drawn at texture size; scale it by `53 / 64` to match a native 53 px icon, multiplied by the icon's depth (1.8 at the supplies-room crate, CCU v0.2.67), and set the pick rect to `53 / (7 * 1.8)` by `54 / (7 * 1.8)` room units. The full resource and diagnostic detail is in [supplies-room hover/tooltip](supplies-room-hover-tooltip.md#custom-icon-texture); the depth rule is in [Depth and the room's art layers](supplies-room-hover-tooltip.md#depth-and-the-rooms-art-layers).

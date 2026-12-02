@@ -69,7 +69,7 @@ proposal. Old `docs/rendering/` pages forward to the canonical copies.
 | [Library/tool proposal](../hf_graphics/library-and-tools.md) | reusable core, cross-DLL hook ownership, audit blockers and useful tooling |
 | [Validation](../hf_graphics/validation.md) | visual, input, lifetime, compatibility and performance checks |
 | [Frame overview](../hf_graphics/frame-overview.md), [pipeline](../hf_graphics/render-pipeline.md), [editor frame](../hf_graphics/editor-frame.md) | original frame/task/scene/seam evidence |
-| [Fonts](../hf_graphics/fonts.md), [images and sprites](../hf_graphics/images-and-sprites.md) | resource inventories, formats, metrics and observed rendering |
+| [Fonts](../hf_graphics/fonts.md), [images and sprites](../hf_graphics/images-and-sprites.md) | resource inventories, formats, metrics, observed rendering, and the depth fields (`Body.z` and sprite `+0x64`) |
 | [GUI evidence](../hf_graphics/gui-elements.md), [pre-combat screen](../hf_graphics/precombat-screen.md) | original construction and screen research, with current guidance |
 | [ClickFunc](../hf_graphics/click-func.md), [archived review](../hf_graphics/click-func-analysis.md) | dispatch catalog, hook and corrections |
 | [HUD callouts](../hf_graphics/battle-hud-callouts.md), [ship panels](../hf_graphics/battle-ship-panels.md) | native HUD colour and preview research |
@@ -152,7 +152,7 @@ One self-contained note per question; each ends with unknowns or a live-test rec
 | [docs/findings/engine/global-500-readers.md](findings/engine/global-500-readers.md) | the shared `500.0f` at `0x140352838` and its 85 direct readers: engine overheat, enemy aim laser, rocket thrust, HUD preview and AI lead |
 | [docs/findings/engine/source-file-names.md](findings/engine/source-file-names.md) | the 15 original source-file paths embedded in the exe (`HYBRID FLEET 2013EX`) and what they say about the code layout |
 | [docs/findings/engine/gui-shell-initializer-frame.md](findings/engine/gui-shell-initializer-frame.md) | the `+0x2c0` GUI shell initializer frame as RE evidence (not safe with stack arguments from Patchy callbacks), why a wrong font argument leaves a visible-but-empty control, and the HGBB direct-field shop/icon recipe |
-| [docs/findings/engine/supplies-room-hover-tooltip.md](findings/engine/supplies-room-hover-tooltip.md) | the supplies-room hover/pick chain, why a `gui = 1` item never hovers, `SetBackground_`/`DrawScaledShape` geometry, the `Tex_Extra` icon path, the correction to `Serialize`, and the manual native-shaped tooltip |
+| [docs/findings/engine/supplies-room-hover-tooltip.md](findings/engine/supplies-room-hover-tooltip.md) | the supplies-room hover/pick chain, why a `gui = 1` item never hovers, `SetBackground_`/`DrawScaledShape` geometry, the `Tex_Extra` icon path, the correction to `Serialize`, the manual native-shaped tooltip, and the depth rule (`Body.z` places an element on a painted layer, sprite `+0x64` does not) |
 
 ## Mods
 Status, repo and page for every mod: [docs/mods/README.md](mods/README.md).
