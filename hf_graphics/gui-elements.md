@@ -24,7 +24,7 @@ gui->vtable[+0x88](gui)                    ; refresh
 0x14015cc30(gui)                           ; clears the strings at +0xab8 / +0xad8 / +0xaf8 / +0xb18 and +0xb78
 setXposYpos(gui, &[x, y])                  ; 0x1400520b0, writes the Vec2 at +0x128 (and updates the physics body)
 ```
-Current Rust types are in `highfleet-allies/ally/src/precombat.rs` (`GuiInitFn`, `SetBgFn`, ...; formerly in `lib.rs`): the x64 argument positions are what matter (floats in XMM2 and XMM3 for arguments 3 and 4, the rest on the stack).
+Current Rust types are in `highfleet-allies/ally/src/precombat.rs` (`GuiInitFn`, `SetBgFn`, ...; formerly in `lib.rs`): the x64 argument positions are what matter (floats in XMM2 and XMM3 for arguments 3 and 4, the rest on the stack). The 12-argument shape above is the historical declaration. The native body reads more stack slots than this recipe shows, including the text, backgrounds and font; see the [GUI shell initializer frame](../docs/findings/engine/gui-shell-initializer-frame.md) before copying it for a new text control.
 
 ## Facts about the objects [game unless tagged]
 * **The element list** `GUI_ELEMENTS`: a `std::list`, head pointer at `0x143a13ac8`, count at `0x143a13ad0`; node +0 next, +0x10 the GUI object; sorted by name. `FindGuiElement(char*)` (`0x1401a9170`) returns the first **active** (`+0x48 != 0`) element with that name. Name = C string at `+0xa40`, class string at `+8`, active flag `+0x48` (2 = shown), position f32 pair `+0x128`, size `+0x218` / `+0x21c`, value field `+0xc00`, linked ship / object `+0xbc0`.

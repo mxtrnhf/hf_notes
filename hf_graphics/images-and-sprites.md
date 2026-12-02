@@ -76,6 +76,10 @@ parsed like vanilla art, **without editing any game file**. That is the cleanest
 `Texture Midground6 { filename = Media/Tex/Midground6.png }` + `Animation <name> { texture = Midground6 ... }`.
 Point `filename` at any path - the file only has to exist where the HGE file loader can read it.
 
+## `Media/Tex/Midground7.res` is the next free slot [file, 2026-12-02]
+
+`Midground6` can be claimed by another mod, so the HGBB shop icon uses the next absent include, **`Media/Tex/Midground7.res`** (`Media/Tex/Midground7.png`). The CCU block is `Texture Midground7` plus `Animation HGBB_ICON` with `rect = 1,1,53,54` and `hotspot = 26,27`; the PNG is a 4096 x 4096 atlas, as required by the `Media/Tex` coordinate space above. See the [GUI shell initializer frame and HGBB shop case study](../docs/findings/engine/gui-shell-initializer-frame.md#hgbb-shop-case-study) for the direct-child control recipe and why the icon is resolved by `Gui_LayoutText`, not `GUI::Load`.
+
 ## `hotspot = 0,0` is replaced by the rect centre [game, 2026-11-29]
 
 The 2026-11-29 scan found no `0,0` among 2254 `hotspot` entries in `Media/Tex/*.res`. In the play test,
