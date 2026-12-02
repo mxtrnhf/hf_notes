@@ -10,7 +10,7 @@ Durable answers and their evidence, grouped by the game system they explain. Evi
 | [Aircraft](aircraft/README.md) | [Carrier loadouts](aircraft/carrier-plane-loadouts.md) | Plane loadouts, combat modes, flight and custom aircraft |
 | [Combat](combat/README.md) | [Weapons index](combat/weapons-index.md) | Guns, ammo, shells, missiles, flares and damage |
 | [Crashes](crashes/README.md) | [Aircraft out-of-bounds crash](crashes/aircraft-logic-oob-crash.md) | Crash investigations and upstream bug reports |
-| [Engine](engine/README.md) | [Source-file names](engine/source-file-names.md) | Executable internals, [GUI shell frames and Patchy stack caveats](engine/gui-shell-initializer-frame.md), logic dispatch, input and hot reload |
+| [Engine](engine/README.md) | [Source-file names](engine/source-file-names.md) | Executable internals, [GUI shell frames and Patchy stack caveats](engine/gui-shell-initializer-frame.md), [supplies-room hover/tooltips](engine/supplies-room-hover-tooltip.md), logic dispatch, input and hot reload |
 | [Physics](physics/README.md) | [Hull rotation overview](physics/hull-rotation-behaviour.md) | Box2D, ship bodies, engines, stabilisers, heat and landing legs |
 | [Ships](ships/README.md) | [Ship profiles](ships/ship-profiles.md) | Ship properties, serialization, allies and battle results |
 | [Simulator](simulator/README.md) | [Research overview](simulator/simulator-research.md) | Simulation settings, reconstruction, telemetry formats and validation methods |

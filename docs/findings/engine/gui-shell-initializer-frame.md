@@ -1,6 +1,6 @@
 # GUI shell initializer frame and the HGBB shop icon (1.163)
 
-[All findings](../README.md) · [Engine index](README.md) · [Native GUI cookbook](../../../hf_graphics/native-gui.md) · [Images and sprites](../../../hf_graphics/images-and-sprites.md)
+[All findings](../README.md) · [Engine index](README.md) · [Native GUI cookbook](../../../hf_graphics/native-gui.md) · [Images and sprites](../../../hf_graphics/images-and-sprites.md) · [Supplies-room hover/tooltip](supplies-room-hover-tooltip.md)
 
 The body virtual slot `+0x2c0` is `Body_ConfigureGuiShell` at `0x14016a350`. It is the native initializer behind many panels, labels and shop controls: it copies the identifier and shell strings into the `Body`/`Gui`, sets the GUI metadata, and calls `CreateShell` (`0x14004edd0`) for the mesh box and world position.
 
@@ -119,20 +119,20 @@ The safe order is: set the strings and fields, call `+0x88` to load the sprites,
 
 The original HGBB shop offer used a **grandchild label** under an invisible parent. The supplies-room pass draws its direct children, so the label was never visible. Ammo Extended's proven shop grid ([`shop.rs`](https://github.com/logdot/ammo-extended/blob/main/ammo_extended/src/shop.rs)) uses one **direct room child** that owns the label, background and font. CCU keeps that direct-child layout but does **not** call the initializer.
 
-CCU v0.2.33 (14-slot call) was rolled back; v0.2.34 restored the older 12-argument call; v0.2.35, the installed build, avoids the initializer entirely. It uses `allocate_gui` + `attach_child`, writes the fields the initializer would have written, then calls `GUI::Load` (`0x140163110`) and `Gui_LayoutText` (`0x1401636d0`), both register-only calls.
+CCU v0.2.33 (14-slot call) was rolled back; v0.2.34 restored the older 12-argument call; v0.2.35, the installed build, avoids the initializer entirely. It uses `allocate_gui` + `attach_child`, writes the fields the initializer would have written, then calls `GUI::Load` (`0x140163110`) and `Gui_LayoutText` (`0x1401636d0`), both register-only calls. It also clears `gui` on the offer so room-space picking works and clones a native `SUPPLIES_AMMO_ICON` tooltip; the full hover chain is in the [supplies-room hover/tooltip page](supplies-room-hover-tooltip.md).
 
 The direct field construction writes:
 
 * identifier, `backname`, `backname_focus`, `backname_use`, `font`;
-* `font_scale = 1.4`, `align = 2`, `text_color`, and the `stage = 4` value;
+* `font_scale = 1.0` on the offer, `align = 2`, `text_color`, and the `stage = 4` value;
 * the `Body` flags the initializer sets (`meta`, `scalable`, `gui`, `ambient`, `help_index`, `dragable`, `selectable`, `renderlines`, `shadow`, `layer`, `focusable`, clickable, opacity);
 * the hit box through `move_gui_rect`.
 
 The offer is one direct `SUPPLIES_HGBB` child with:
 
-* `gui_std` background, `gui_std_focus` / `gui_std_click` for the other states;
-* `stage = 4`, `font_scale = 1.4`, `align = 2`;
-* the v0.2.32-0.2.34 direct-child shell also set `mesh_render = 1` and `mesh_color = 0x77000000` for a translucent box; the v0.2.35 `add_offer` field list does not write those two, so do not assume that mesh in the current build;
+* the `HGBB_ICON` background sprite; the native tooltip clone supplies the translucent box, font and text grid;
+* `stage = 4`, `align = 2`;
+* the cloned native tooltip's mesh uses `mesh_render = 1` and `mesh_color = 0x77000000`;
 * the label markup:
 
 ```text
@@ -143,20 +143,20 @@ The `{animation=HGBB_ICON}` directive is resolved by `Gui_LayoutText`, which is 
 
 Local source: [`highfleet-allies/ccu/src/hgbb_shop.rs`](../../../../highfleet-allies/ccu/src/hgbb_shop.rs).
 
-### Icon resource: a free `media.res` include slot
+### Icon resource: `Media/Tex_Extra`, not the 4096 atlas
 
-`media.res` includes `Media/Tex/Midground6.res`, but that slot is claimed by another mod. Use the next free slot, **`Media/Tex/Midground7.res`** (also absent from vanilla 1.163). The CCU media block is:
+The `Media/Tex/Midground7.res` 4096-atlas route was tried and produced a **black square**. The working v0.2.35 icon is a plain **64 x 64** PNG in `Media/Tex_Extra`, which is already included from `media.res` line 1. The CCU media block is:
 
 ```text
-Texture Midground7
+Texture HGBB_TEX
 {
- filename = Media/Tex/Midground7.png
+ filename = Media/Tex_Extra/HGBB_ICON.png
  resgroup = 0
 }
 
 Animation HGBB_ICON
 {
- texture = Midground7
+ texture = HGBB_TEX
  rect = 1,1,53,54
  hotspot = 26,27
  zorder = 0.000000
@@ -165,4 +165,4 @@ Animation HGBB_ICON
 }
 ```
 
-The atlas must be **4096 x 4096**, matching the `Media/Tex` texture space described in [images and sprites](../../../hf_graphics/images-and-sprites.md). The icon occupies `1,1` with size `53 x 54` and hotspot `26,27`. Do not use `Midground6` if another mod may own it; a different mod's include is left untouched rather than overwritten.
+The 64 x 64 animation is drawn at texture size; scale it by `53 / 64 * 1.4` to match a native 53 px icon. The control box stays at `10.6 x 10.8` room units. The full resource and diagnostic detail is in [supplies-room hover/tooltip](supplies-room-hover-tooltip.md#custom-icon-texture).
