@@ -33,9 +33,11 @@ second click/input detour.
    This copies borrowed input strings into native storage. It is not merely
    a name setter; the floating arguments and Win64 stack layout matter. The
    historical shape above is incomplete: the body reads six stack strings/scale
-   slots and two mesh extents. Read the
+   slots and two mesh extents. Do **not** call this initializer with stack
+   arguments from a Patchy callback - Patchy's register-save frame shifts them,
+   which crashed the 14-slot CCU experiment at `0x14016a463`. Read the
    [GUI shell initializer frame](../docs/findings/engine/gui-shell-initializer-frame.md)
-   before changing the ABI.
+   and prefer direct field writes.
 6. Apply the template's stage/layer and intended flags. A button is focusable
    and clickable; a label is neither, with empty backgrounds. Shipworks roster
    labels use `flash_large_shadow`, scale 1, left alignment.

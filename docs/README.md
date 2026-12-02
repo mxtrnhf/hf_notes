@@ -151,7 +151,7 @@ One self-contained note per question; each ends with unknowns or a live-test rec
 | [docs/findings/engine/mouse-sensitivity.md](findings/engine/mouse-sensitivity.md) | mouse sensitivity path; A220 slowdown not yet located (partial) |
 | [docs/findings/engine/global-500-readers.md](findings/engine/global-500-readers.md) | the shared `500.0f` at `0x140352838` and its 85 direct readers: engine overheat, enemy aim laser, rocket thrust, HUD preview and AI lead |
 | [docs/findings/engine/source-file-names.md](findings/engine/source-file-names.md) | the 15 original source-file paths embedded in the exe (`HYBRID FLEET 2013EX`) and what they say about the code layout |
-| [docs/findings/engine/gui-shell-initializer-frame.md](findings/engine/gui-shell-initializer-frame.md) | the `+0x2c0` GUI shell initializer frame, why a wrong font argument leaves a visible-but-empty control, and the HGBB direct-child shop/icon recipe |
+| [docs/findings/engine/gui-shell-initializer-frame.md](findings/engine/gui-shell-initializer-frame.md) | the `+0x2c0` GUI shell initializer frame as RE evidence (not safe with stack arguments from Patchy callbacks), why a wrong font argument leaves a visible-but-empty control, and the HGBB direct-field shop/icon recipe |
 
 ## Mods
 Status, repo and page for every mod: [docs/mods/README.md](mods/README.md).
