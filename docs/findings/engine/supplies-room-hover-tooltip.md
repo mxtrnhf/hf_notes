@@ -218,7 +218,7 @@ Applied in the 1.163 program and listed in [ghidra-changes-2026-12-03.md](../../
 |---|---|
 | `0x1402dfc60` | Renamed `createSprite?` to `Sprite_InitDefaultFields`. The plate names `+0x64` as the offset divisor and `+0x68` / `+0x6c` as the scale pair |
 | `0x1401cbb30` | Renamed `buyAmmoChangeBG?` to `Gui_BuildAmmoPurchasePanel`. It builds the `AMMO_BUY_PNL` purchase window at the supplied position divided by 7, with `z = 0.8` |
-| `0x14004ec80` | `Body_ProjectPointToScreen`, renamed from `SetShipZoom???` in an earlier pass. The plate gained the depth note |
+| `0x14004ec80` | `Body_ProjectPointToScreen`, renamed from `SetShipZoom???` in an earlier pass. The plate gained the depth note and a four-line check-in. Bookmark: `depth = Body.z (verified v0.2.67)` |
 | `0x14004dd50` | Plate of `Body_UpdateRenderTransform` rewritten with the `+0x95c`, `+0x980` and `+0x988` writes |
 | `0x1402e02c0` | Plate of `Sprite_PrepareRenderQuad` gained the `+0x64` note. Comment at `0x1402e04b8` |
 | `0x14002de30` | Comment at `0x14002e0a4` on the `Body.z` division and its `gui` / `scalable` gate |
