@@ -36,9 +36,15 @@ The seria name is saved with the campaign, so it identifies a city across sessio
 | `AddAmmoToLocation` | `0x140110470` | `(Location *, int itemIndex, int amount)` | delta **clamped to the existing count**; **0 when it creates the item** |
 | `Location_ChangeAmmoCountByName` (old `RemoveAmmoFromLocation`) | `0x1401105b0` | `(Location *, char *name, int amount)` | same clamping rules |
 
-Both edit functions apply the whole signed amount to `Item +0x4c`; the return value is
-only `min(amount, existing count)`. A total at or below zero unlinks the node, frees it
+Both edit functions **add a signed amount** to `Item +0x4c`: a positive amount stocks the
+location, a negative amount takes from it. The old name `RemoveAmmoFromLocation` is
+misleading — it removes only when the amount is negative. The return value is
+`min(amount, existing count)`, and a total at or below zero unlinks the node, frees it
 and destroys the item.
+
+A purchase that passes a positive amount therefore *adds* crates to the city: every
+order fails the applied-amount check and the city's stock grows by the attempted
+quantity each time.
 
 Consequences for a mod:
 
