@@ -69,3 +69,24 @@ its first insert** (`bucket_count == 0`, buckets null). A reader that validates 
 bucket array before looking a key up therefore fails on a brand-new campaign and must
 treat an empty map as "no value". The game's own `CreateTriggerVal` allocates the
 buckets, so inserting needs no bucket validation on the caller side.
+
+## The supplies-room ammo register
+
+`Gui_BuildAmmoPurchasePanel` (`0x1401cbb30`) takes `(parent, pos)` and creates
+`AMMO_BUY_PNL` plus one `AMMO_BUY_ENTRY` row per item in `Get_Profile_()->items`.
+Each row reads `Ammo_GetRecord(item)` — name, `milimeterage`, `shell_kind` — and the
+item's count at `Item +0x4c`. It indexes the ammo table **without a bounds check**, so
+an item whose `m_index` is not in the table faults the room.
+
+`supplyRoom` calls it once per room build at `0x1401fbb9f` with `(gui, {800, 650})`.
+A hook placed later in `supplyRoom` (this mod's seam is `0x1401fbc2f`) therefore runs
+*after* the register exists: items added in that hook need the register destroyed by
+name prefix (`Gui_DestroyElementsByName`, `0x1401a9420`) and built again to show up.
+
+## Purchase window slider bounds
+
+`Gui_BuildAmmoPurchaseWindow` (`0x1401d1740`) takes its start value from the profile's
+item count for that ammo and its maximum from the city's stock plus that count. Adding
+to either side before building the window shifts both bounds: lending crates to the
+profile on top of an existing mirror doubles the start value, and adding stock to the
+location doubles the city side of the maximum.
