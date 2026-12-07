@@ -572,22 +572,28 @@ flag, and logs a reused stamp once.
 | inside `Map_RenderSkyLayers` (`0x1402fbdb0`) | sky / map layers, high zoom only | the global body grid |
 | inside `Hud_MarkerRenderLayers` (`0x1402fd1a0`) | marker layers | marker bodies |
 
-**The two "stage loops" are HUD marker layer loops, not the screen-space GUI.** Their per-layer array
-is `0x143faa688 + layer * 0xea600` — `g_pHudMarkerTable`, `0xea600` bytes per layer — and the count
-is `0x1403a51160 + layer * 4`, which is `g_nHudMarkerCounts`; entries are 24 bytes and the body
-pointer is at `+8`. The cursor body is **not** in those tables: `Gui_ShowCursorTooltip`
-(`0x1401c5b40`) builds it with `stage = 0x45`, `gui = 1`, `layer = 0`, `meta = 0` and attaches it to
-`Level_m_world` through that object's vtable `+0x50`, so it lives in the global body list instead.
+**The cursor body is transformed from at least three of these, and which one comes first in a frame
+varies.** A v0.3.36 log of `hf-ccu` reports the return address of every call that reached the cursor
+body:
 
-That is why a mod that wants to draw under the cursor hooks the **entry** of
-`Body_UpdateRenderTransform` and not one of these call sites. `hf-ccu` v0.3.34 hooked `0x14030d2e2`
-and `0x14030df2e`, the hook never fired for the cursor, M11 drew the overlay, and the cursor
-disappeared under the knobs and the button — the log line `map overlay drawn from M11, the stage
-loop did not reach the cursor` is what identified it. v0.3.35 is back on the entry. The earlier
-reading that the cursor is "the last body of that loop" is wrong.
+| return address | caller | when |
+|---|---|---|
+| `0x140313101` | `VideoTask_RenderMenuScene` (`0x14030f250`) — the title / menu / loading renderer, none of the map's render state | while the map is coming up |
+| `0x14030d2e7` | the call at `0x14030d2e2`, `VideoTask_RenderMapScene`'s first stage loop | the normal map frame |
+| `0x14030df33` | the call at `0x14030df2e`, the second loop | behind the ESC shade |
 
-Which of the three earlier passes draws the cursor was not determined; the entry detour covers all
-of them, and the first call in a render wins.
+So a detour on the entry of `Body_UpdateRenderTransform` has to **filter on the return address**: the
+only pass that puts the overlay under the cursor *and* above the cockpit panels is `0x14030d2e7`.
+Taking whichever pass touches the cursor first submits the sprites into the menu scene, or into a
+pass that runs before `MAPMODE_SHADOW` — which then darkens the knobs on top of the overlay's own
+tint. `hf-ccu` v0.3.37 draws from `0x14030d2e7` only, with M11 as the fallback.
+
+The per-layer array at `0x143faa688 + layer * 0xea600` is `g_pHudMarkerTable` (`0xea600` bytes per
+layer) and the count at `0x1403a51160 + layer * 4` is `g_nHudMarkerCounts`; entries are 24 bytes
+with the body pointer at `+8`. The earlier reading that the cursor is not in those tables was wrong —
+the log shows it is transformed at `0x14030d2e7` — and the v0.3.34 call-site hook that never fired
+is unexplained; the return-address filter inside the entry detour is what `hf-ccu` uses instead,
+because it was verified by measurement rather than by reading.
 
 ### High zoom: `ZOOM_LEVEL > 3`
 
