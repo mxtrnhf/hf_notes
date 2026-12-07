@@ -49,8 +49,13 @@ hotspot 230,330), which `initializeFleetMapGui?` adds to `MAPMODE_FLEET` with `S
 Nothing in any `.res` changes, because the art is inside an animation that already exists.
 
 **What is left for a mod is the interaction area and the pressed look, and the pressed look has to be
-an art swap like the game's — not anything drawn over the button.** See
-[Swapping the panel instead of the button](#swapping-the-panel-instead-of-the-button) below.
+an art swap like the game's — not anything drawn over the button.** A painted-in button has no art of
+its own to swap, so it needs a second drawing supplied for it: either its own art set, which is what
+`hf-ccu` does since v0.3.33 (see
+[Every vanilla button family ships one art per state](#every-vanilla-button-family-ships-one-art-per-state)),
+or a variant of the whole panel, which is the route described in
+[Swapping the panel instead of the button](#swapping-the-panel-instead-of-the-button) and which
+`hf-ccu` used in v0.3.31 / v0.3.32.
 
 Converting sheet coordinates to screen coordinates for that panel, at 1920x1080:
 
@@ -64,8 +69,11 @@ Converting sheet coordinates to screen coordinates for that panel, at 1920x1080:
   art's hotspot point is at (1318.5, 130) and its top-left corner at (1088.5, -200).
 * An art pixel at panel-rect offset (ax, ay) therefore lands at (1088.5 + ax, -200 + ay).
 
-The button's inner panel is `Mapmode2` x 3615..3681 and y 3881..3905 (67x25) for the current art,
-which is both its hit box and the only region a pressed variant of the panel has to differ in.
+The button's inner panel was `Mapmode2` x 3615..3681 and y 3881..3905 (67x25) while it was painted in,
+which is both its hit box and the only region a pressed variant of the panel has to differ in. The
+button has since been removed from the panel art and lives in `Media/Tex_Extra` instead; the panel
+coordinates above are still how a sprite placed at the old spot is positioned — its art's top-left
+corner at sheet (3606, 3871), screen (1249.5, 260).
 
 `MAPMODE_FLEET` is one of the panels `Gui_ApplyMapModePanelShake` moves with factor 0.5, the same
 factor as `MAPMODE_INSTRUMENTS`. A mesh or quad drawn from a seam at a fixed position plus the
@@ -117,7 +125,27 @@ one size and hotspot — and a swap between them. A button painted into a panel 
 of its own, which is why every attempt to *simulate* the state with something drawn over it read as an
 overlay; the fix is to supply the missing drawings, not to shade the panel.
 
+`hf-ccu` v0.3.33 does exactly that. The button is a sprite of its own again, and its three states are
+three `Animation`s of one sheet in `Media/Tex_Extra`:
+
+| animation | rect | hotspot |
+|---|---|---|
+| `button_artillery` | `0,0,86,41` | `43,20` |
+| `button_artillery_check` | `86,0,86,41` | `43,20` |
+| `button_artillery_on` | `172,0,86,41` | `43,20` |
+
+`hf_dev_tools/ccu_button_artillery_states.py` generates the two states from the base art: it measures
+the inner shadow of the vanilla `button_std` trio and applies each profile to the button's inner panel
+(art x 9..74, y 10..31, detected from the dark ring around it). Against the shipped art `_check`
+changes 1004 pixels and `_on` 698, all inside that rectangle, and every other pixel is copied byte for
+byte — so a state change cannot move or recolour the frame. The overlay draws the base art at rest,
+`_on` while the pointer is over the button and `_check` while the press is held and for six frames
+after a click. Re-run the tool whenever the base art is re-exported: the states are copies of it.
+
 ### Swapping the panel instead of the button
+
+*Superseded in `hf-ccu` — kept because the mechanism and the coordinates are still useful, and
+because it is the only route for a button that genuinely has to stay inside the panel art.*
 
 `genericPressButton` is `Gui_SetSpriteAnimation` (`0x140052a10`), and this is the whole of it:
 
@@ -158,28 +186,33 @@ re-points that sprite. A mod does not have to hardcode index 3: walk `Body.sprit
 So a button painted into `fleet_panel_04` gets its pressed look the same way the game gives one to
 its own buttons — by pointing the sprite at a **pressed variant of the art** and putting the previous
 name back afterwards. For a panel-sized art that means a second animation whose image is identical
-outside the button's inner panel. `hf-ccu` v0.3.31 does exactly this:
+outside the button's inner panel. `hf-ccu` v0.3.31 / v0.3.32 did exactly this:
 
-* The pressed variant is `Media/Tex_Extra/CCU_FLEET_PANEL_04_PRESSED.png` with an
+* The pressed variant was `Media/Tex_Extra/CCU_FLEET_PANEL_04_PRESSED.png` with an
   `Animation CCU_FLEET_PANEL_04_PRESSED` block (rect `0,0,461,660`, hotspot `230,330` — the same
   hotspot as `fleet_panel_04`, so nothing shifts), installed at startup next to the HGBB shop icon.
-* It is generated from the live sheet by `hf_dev_tools/ccu_fleet_panel_pressed.py`, which measures
+* It was generated from the live sheet by `hf_dev_tools/ccu_fleet_panel_pressed.py`, which measures
   the inner shadow of the vanilla `button_std` / `button_std_check` pair and applies that profile to
-  the button's inner panel. Against the current art it differs from the base in 1043 pixels, all
-  inside panel-rect x 170..236, y 470..494 — the 67x25 inner panel and nothing else.
-* The mod resolves the name before swapping: `Sprite_PrepareRenderQuad` (`0x1402e02c0`) starts with
+  the button's inner panel. Against the art it was built from it differed in 1043 pixels, all inside
+  panel-rect x 170..236, y 470..494 — the 67x25 inner panel and nothing else.
+* The mod resolved the name before swapping: `Sprite_PrepareRenderQuad` (`0x1402e02c0`) starts with
   `if (DAT_1403c0e23 == 0 || sprite->animation == 0) goto skip`, so a name the registry does not know
   would drop the whole panel for a frame rather than crash.
 * The art is registered on the launch *after* it is written, so the pressed look appears from the
   second launch — the same rule as `HGBB_BLANK`.
-* A stale pressed copy would change the whole panel on press, so `install_media` compares the live
-  `Animation fleet_panel_04` rect and hotspot with the ones the variant was generated from and turns
-  the pressed look off with a log line when they differ.
+* A stale pressed copy would change the whole panel on press, so `install_media` compared the live
+  `Animation fleet_panel_04` rect and hotspot with the ones the variant was generated from and turned
+  the pressed look off with a log line when they differed. **That guard is what silently disabled the
+  pressed look in v0.3.31**: it matched the `Animation` header with its line break, and the shipped
+  `.res` files use CRLF, so the block was never found. v0.3.32 matched the header without the line
+  break and accepted the block only when the next non-space byte is the opening brace. A parser that
+  reads a `.res` file has to tolerate CRLF.
 
 **Language.** `initializeFleetMapGui_` appends `_eng` to the sprite names when `coreLanguage == 2`
 (`0x1401e3225`), and `fleet_panel_04_eng` is `Media/Tex/Mapmode6.res` rect 3152,3431,461x660. A
 button painted into the `Mapmode2` art therefore does not exist in the English variant at all, and a
-swap has to match the exact name `fleet_panel_04`.
+swap has to match the exact name `fleet_panel_04`. A button with its own art set has no such
+constraint.
 
 ### What does not work, and why
 
@@ -204,7 +237,9 @@ A sprite submitted from a render seam has neither layer. The reliable answer is 
 uses: **give the button its own sprite and swap that sprite's art** between two animations of the
 same rect and hotspot, through `Gui_SetSpriteAnimation` (`0x140052a10`). `hf-ccu` did exactly that
 from v0.3.18 to v0.3.22 and the look was accepted: the `detachment_button` plate stayed and the frame
-on top went from `button_03_on` to `button_03_check`.
+on top went from `button_03_on` to `button_03_check`. Since v0.3.33 it does it again with an art set
+of its own — `button_artillery`, `button_artillery_on` and `button_artillery_check`, three animations
+of one sheet in `Media/Tex_Extra`.
 
 If the mesh is used instead, these are the constraints — and the first one is a trap:
 
@@ -506,10 +541,11 @@ what these buttons show when pressed either.
   look for its own element must either build a native `Gui` element (so the game's own vtable
   slots run) or re-apply `backnameUse` itself on press.
 * A seam-drawn sprite has no state at all — it is the same quad every frame, which is why a mod that
-  draws its own button has to add the state mesh itself. A button painted into a panel texture has
-  no sprite at all, and the mesh is then its *only* pressed look; `hf-ccu` v0.3.28 does exactly that
-  with `gui_std` over the inner panel of the button painted into `fleet_panel_04` — see
-  [A button painted into a panel texture](#a-button-painted-into-a-panel-texture).
+  draws its own button has to give it the state arts itself and swap between them. `hf-ccu` v0.3.33
+  does that with its own sheet; see
+  [Every vanilla button family ships one art per state](#every-vanilla-button-family-ships-one-art-per-state).
+  The mesh route was tried for a button painted into `fleet_panel_04` and produced a white overlay —
+  see [What does not work, and why](#what-does-not-work-and-why).
 
 ## Unknowns
 
