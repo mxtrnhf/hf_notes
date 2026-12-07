@@ -46,9 +46,11 @@ buttons layer 2 *is* the whole pressed look.
 Static buttons need no sprite of their own: the game bakes them into the panel art. A mod button can
 do the same — paint it into `fleet_panel_04` (`Media/Tex/Mapmode2.png`, rect 3445,3411,461x660,
 hotspot 230,330), which `initializeFleetMapGui?` adds to `MAPMODE_FLEET` with `SetBackground_`.
-Nothing in any `.res` changes, because the art is inside an animation that already exists. What is
-left for a mod is the interaction area and the pressed mesh, and both are the button's *inner panel*
-in the sheet — `Mapmode2` x 3615..3681 and y 3881..3905 (67x25) for the current art.
+Nothing in any `.res` changes, because the art is inside an animation that already exists.
+
+**What is left for a mod is the interaction area and the pressed look, and the pressed look has to be
+an art swap like the game's — not anything drawn over the button.** See
+[Swapping the panel instead of the button](#swapping-the-panel-instead-of-the-button) below.
 
 Converting sheet coordinates to screen coordinates for that panel, at 1920x1080:
 
@@ -62,35 +64,165 @@ Converting sheet coordinates to screen coordinates for that panel, at 1920x1080:
   art's hotspot point is at (1318.5, 130) and its top-left corner at (1088.5, -200).
 * An art pixel at panel-rect offset (ax, ay) therefore lands at (1088.5 + ax, -200 + ay).
 
-`MAPMODE_FLEET` is one of the panels `Gui_ApplyMapModePanelShake` moves with factor 0.5, the same
-factor as `MAPMODE_INSTRUMENTS`, so a mesh drawn at a fixed position plus the instrument panel's
-applied shake stays on the painted button.
+The button's inner panel is `Mapmode2` x 3615..3681 and y 3881..3905 (67x25) for the current art,
+which is both its hit box and the only region a pressed variant of the panel has to differ in.
 
-**Which cell to lay over it.** `gui_std_click` is the mesh a native standard button switches to, but
-its cell is the frame with a *light grey* fill: over a button painted into a dark panel texture it
-turns the button white. `gui_std` — the same frame with a **dark grey interior** — is the cell that
-reads as the panel dropping into shadow, and that is what `hf-ccu` uses for this button (v0.3.28).
-`gui_std_hat` (cell 1,34,32,32) is the solid black variant. All three are laid out the same way, so
-the choice is one constant.
+`MAPMODE_FLEET` is one of the panels `Gui_ApplyMapModePanelShake` moves with factor 0.5, the same
+factor as `MAPMODE_INSTRUMENTS`. A mesh or quad drawn from a seam at a fixed position plus the
+instrument panel's applied shake stays on the painted button — but see below for why that is the
+wrong tool.
+
+### Every vanilla button family ships one art per state
+
+A button's pressed look is not a tint and not an overlay: **each family has three drawings of the
+same rect and hotspot**, and the game swaps between them. Measured on the 1.163 atlases:
+
+| family | base | `_on` (hover) | `_check` (pressed) | size / hotspot |
+|---|---|---|---|---|
+| red | `button_red` Static2 4018,696 | `button_red_on` Static2 4018,812 | `button_red_check` Static2 4018,754 | 54x54 / 27,27 |
+| orange | `button_orange` Static2 87,4038 | `button_orange_on` Static2 4018,638 | `button_orange_check` Static2 4018,580 | 54x54 / 27,27 |
+| std | `button_std` Static2 4018,870 | `button_std_on` Static2 4018,986 | `button_std_check` Static2 4018,928 | 54x54 / 27,27 |
+| 01 | *(none — the plate it sits on)* | `button_01_on` Static1 4035,1268 | `button_01_check` Static1 4035,1210 | 55x54 / 27,27 |
+| 02 | *(none)* | `button_02_on` Static1 4011,3708 | `button_02_check` Static1 4011,3650 | 80x54 / 40,27 |
+| 03 | *(none)* | `button_03_on` Static2 3,4038 | `button_03_check` Static1 4011,3766 | 80x54 / 40,27 |
+
+The `01` / `02` / `03` families have no base art because their base is the plate they are drawn over
+(`detachment_button` for `03`); their `_on` art is the resting frame and `_check` the pressed one.
+`01_on` / `01_check` and `03_on` / `03_check` are frames with a **transparent interior** (55% and 71%
+opaque), `02_on` / `02_check` are filled.
+
+What changes between the three, for the families that have a base art — pixel counts and the mean
+per-channel delta over the changed pixels:
+
+| pair | changed px | bbox | mean delta (r, g, b) |
+|---|---|---|---|
+| `button_red` -> `_on` | 321 | x 8..44, y 9..42 | -55, -24, -20 |
+| `button_red` -> `_check` | 519 | x 8..44, y 9..43 | -69, -30, -25 |
+| `button_orange` -> `_on` | 413 | x 8..44, y 8..44 | -70, -52, -11 |
+| `button_orange` -> `_check` | 611 | x 8..45, y 8..44 | -102, -74, -14 |
+| `button_std` -> `_on` | 344 | x 8..44, y 9..42 | -39, -38, -33 |
+| `button_std` -> `_check` | 542 | x 8..44, y 9..43 | -50, -48, -41 |
+
+Three things follow, and they are the whole of the pressed illusion:
+
+* **Only the inner panel changes.** Every bbox sits inside x 8..45, y 8..44 of a 54x54 art; the frame
+  outside it is byte-identical between the three states.
+* **`_on` is a lighter press than `_check`**: both darken the same region, `_check` touches roughly
+  1.6x the pixels and goes deeper.
+* **Nothing is drawn on top of anything.** Because the three arts share rect and hotspot,
+  `Gui_SetSpriteAnimation` alone produces the whole effect, and no pixel of the button can move.
+
+For a mod this is the requirement: a button needs **its own art set** — base, `_on` and `_check` of
+one size and hotspot — and a swap between them. A button painted into a panel texture has no art set
+of its own, which is why every attempt to *simulate* the state with something drawn over it read as an
+overlay; the fix is to supply the missing drawings, not to shade the panel.
+
+### Swapping the panel instead of the button
+
+`genericPressButton` is `Gui_SetSpriteAnimation` (`0x140052a10`), and this is the whole of it:
+
+```c
+Sprite * Gui_SetSpriteAnimation(Gui *element, char *name, int index, bool asFileName, float speed)
+{
+  if (index < (element->sprites.end - element->sprites.begin) >> 3) {   /* +0x8c0 / +0x8c8 */
+    Sprite *sprite = element->sprites.begin[index];
+    if (sprite) {
+      setBodyOwnerString(sprite, name, asFileName);                     /* 0x1402e2030 */
+      SpriteLoad_(sprite);                                              /* 0x1402dfef0 */
+      if (speed != 0.0) sprite->animationSpeed = speed;
+      return sprite;
+    }
+  }
+  return 0;
+}
+```
+
+It rewrites the sprite's animation name (`+0x90`, length `+0xa0`, capacity `+0xa8`) and reloads the
+animation (`+0x78`); position (`+0x58` / `+0x5c`), scale (`+0x68` / `+0x6c`), rotation and marker id
+are untouched. That is why a swap between two arts of the same rect and hotspot cannot move anything:
+**the pressed look is a property of the art pair, not of anything drawn on top.**
+
+`MAPMODE_FLEET` carries four sprites, all appended by `SetBackground_` with `insertIndex = -1`:
+
+| sprite | call site | art | position |
+|---|---|---|---|
+| 0 | `0x1401e2fb9` | `detachment_back` | 257, 238 |
+| 1 | `0x1401e3090` | `fleet_panel_01` | 338, 2 |
+| 2 | `0x1401e3198` | `fleet_panel_03` | -109, 230 |
+| **3** | **`0x1401e32a0`** | **`fleet_panel_04`** | **-187, -410** |
+
+`0x14036db50` (`fleet_panel_04`) has exactly one xref in the program (`0x1401e31f2`), so nothing else
+re-points that sprite. A mod does not have to hardcode index 3: walk `Body.sprites` and match
+`Sprite.animationName`, the three fields `SpriteLoad_` itself reads.
+
+So a button painted into `fleet_panel_04` gets its pressed look the same way the game gives one to
+its own buttons — by pointing the sprite at a **pressed variant of the art** and putting the previous
+name back afterwards. For a panel-sized art that means a second animation whose image is identical
+outside the button's inner panel. `hf-ccu` v0.3.31 does exactly this:
+
+* The pressed variant is `Media/Tex_Extra/CCU_FLEET_PANEL_04_PRESSED.png` with an
+  `Animation CCU_FLEET_PANEL_04_PRESSED` block (rect `0,0,461,660`, hotspot `230,330` — the same
+  hotspot as `fleet_panel_04`, so nothing shifts), installed at startup next to the HGBB shop icon.
+* It is generated from the live sheet by `hf_dev_tools/ccu_fleet_panel_pressed.py`, which measures
+  the inner shadow of the vanilla `button_std` / `button_std_check` pair and applies that profile to
+  the button's inner panel. Against the current art it differs from the base in 1043 pixels, all
+  inside panel-rect x 170..236, y 470..494 — the 67x25 inner panel and nothing else.
+* The mod resolves the name before swapping: `Sprite_PrepareRenderQuad` (`0x1402e02c0`) starts with
+  `if (DAT_1403c0e23 == 0 || sprite->animation == 0) goto skip`, so a name the registry does not know
+  would drop the whole panel for a frame rather than crash.
+* The art is registered on the launch *after* it is written, so the pressed look appears from the
+  second launch — the same rule as `HGBB_BLANK`.
+* A stale pressed copy would change the whole panel on press, so `install_media` compares the live
+  `Animation fleet_panel_04` rect and hotspot with the ones the variant was generated from and turns
+  the pressed look off with a log line when they differ.
+
+**Language.** `initializeFleetMapGui_` appends `_eng` to the sprite names when `coreLanguage == 2`
+(`0x1401e3225`), and `fleet_panel_04_eng` is `Media/Tex/Mapmode6.res` rect 3152,3431,461x660. A
+button painted into the `Mapmode2` art therefore does not exist in the English variant at all, and a
+swap has to match the exact name `fleet_panel_04`.
+
+### What does not work, and why
+
+* **A `Distortion` state mesh laid out from a faked body.** `Media_FindByNameAndApply`
+  (`0x140170270`) is `CopyNameIntoMedia_(media, 0xb, name)` followed by the found object's vtable
+  `+8`; the function itself decompiles as `void`, and what that virtual returns for a `Distortion`
+  was never established. A pointer obtained that way and written to body `+0xb78` is not known to be
+  a `TextGrid`, and `TextGrid_LayoutProjected` then lays out whatever it is — in `hf-ccu` it produced
+  a white overlay. The game's own resolver is `Gui_ResolveMediaName` (`0x14016bc70`), which stores
+  the handle at `+0xb78`.
+* **A frame art drawn over the button.** A frame's interior is transparent, so it either leaves a
+  hole (if it replaces a filled art) or, when its rect and hotspot differ by a pixel from the art
+  under it, reads as the button shifting rather than being pressed. It is also still something drawn
+  on top.
+* **A translucent quad over the inner panel.** It can be made to darken only the inner panel, and it
+  still reads as a rectangle laid over the button, because the vanilla look is not a darkening at
+  all — it is a different drawing of the same rect.
 
 ### What a mod-drawn button has to do
 
-A sprite submitted from a render seam has neither layer. To match the game's pressed look it needs
-both, and they have to be sized like the game's:
+A sprite submitted from a render seam has neither layer. The reliable answer is the one the game
+uses: **give the button its own sprite and swap that sprite's art** between two animations of the
+same rect and hotspot, through `Gui_SetSpriteAnimation` (`0x140052a10`). `hf-ccu` did exactly that
+from v0.3.18 to v0.3.22 and the look was accepted: the `detachment_button` plate stayed and the frame
+on top went from `button_03_on` to `button_03_check`.
 
-* **The mesh** is what makes it read as pressed. Resolve `gui_std_click` with
-  `Media_FindByNameAndApply` (`0x140170270`) — for a `Distortion` that returns the `TextGrid` built
-  by `TextGrid_CreateObject` — and lay it out with `TextGrid_LayoutProjected` (`0x140168410`) over
-  the *inner* rectangle of the button art, not over the whole sprite. That function reads only
-  `+0x218`/`+0x21c` (size), `+0x91c`/`+0x91d`/`+0x91e` (`gui`/`scalable`/`shakeEnabled`),
-  `+0x95c`/`+0x960` (projected position), `+0x98c` (opacity), `+0xb78` (the grid) and
-  `+0xb80`/`+0xb84`/`+0xb88` (colour), so a scratch buffer carrying those fields is enough.
+If the mesh is used instead, these are the constraints — and the first one is a trap:
+
+* **Resolving the mesh.** `Media_FindByNameAndApply` (`0x140170270`) is *not* a resolver that hands
+  back the built `TextGrid`: it is `CopyNameIntoMedia_(media, 0xb, name)` plus the found object's
+  vtable `+8`, it decompiles as `void`, and what that virtual returns for a `Distortion` was never
+  established. `Gui_ResolveMediaName` (`0x14016bc70`) is the function that stores a handle at
+  `+0xb78`; anything else written there is unverified.
+* `TextGrid_LayoutProjected` (`0x140168410`) reads only `+0x218`/`+0x21c` (size),
+  `+0x91c`/`+0x91d`/`+0x91e` (`gui`/`scalable`/`shakeEnabled`), `+0x95c`/`+0x960` (projected
+  position), `+0x98c` (opacity), `+0xb78` (the grid) and `+0xb80`/`+0xb84`/`+0xb88` (colour, three
+  floats packed as `ARGB(opacity*255, b80*255, b84*255, b88*255)`), so a scratch buffer carrying
+  those fields is enough — *given* a real grid.
 * **The frame art** must be drawn *over* the button, never in place of it: its interior is
   transparent, so replacing a filled button with it leaves a hole. And the two arts have to agree
   in size and hotspot, or the frame visibly shifts — `button_03_check` is 80x54 with hotspot 40,27
   against an 80x53 art with hotspot 40,26, so overlaying one on the other moves the frame by a pixel
-  and reads as "the button shifted" rather than "the button was pressed". A custom plate that is not
-  of this family at all is better off without layer 2.
+  and reads as "the button shifted" rather than "the button was pressed".
 
 ## The short answer
 
