@@ -20,6 +20,11 @@ preferred executable base `0x140000000`. No portability to 1.151 is implied.
    what still needs RE, and why a static crate alone cannot solve DLL hook conflicts.
 6. [Validation checklist](validation.md): visual/lifecycle/compatibility checks.
 
+For strategic-map work, also read [strategic-map-gui.md](strategic-map-gui.md): the
+map-mode panel shake (`Gui_ApplyMapModePanelShake`), the `radio_switch_01` +
+`radio_switch_01_sh` stack, and the finding that nothing changes the lightness of
+`Mapmode2` art.
+
 ## Consolidated reference notes
 
 The 13 original `docs/rendering/` notes now live here. Old paths contain only
@@ -33,7 +38,8 @@ existing data directory, linked below rather than duplicated.
 | Frame and scene layers | [Overview](frame-overview.md), [pipeline](render-pipeline.md), [editor frame](editor-frame.md) |
 | Fonts and text | [Font inventory, metrics and samples](fonts.md) |
 | Images and resources | [Sprites, resource getters, `Media/Tex` texture bindings and the depth fields `Body.z` / sprite `+0x64`](images-and-sprites.md), [sprite blend flags and HUD opacity](sprite-blend-byte.md) |
-| Native controls | [Early construction evidence](gui-elements.md), [pre-combat screen](precombat-screen.md), [GUI shell initializer frame and HGBB shop](../docs/findings/engine/gui-shell-initializer-frame.md), [supplies-room hover, tooltips and depth](../docs/findings/engine/supplies-room-hover-tooltip.md) |
+| Native controls | [Early construction evidence](gui-elements.md), [pre-combat screen](precombat-screen.md), [button states: normal, focus, clicked, checked](gui-button-states.md), [GUI shell initializer frame and HGBB shop](../docs/findings/engine/gui-shell-initializer-frame.md), [supplies-room hover, tooltips and depth](../docs/findings/engine/supplies-room-hover-tooltip.md) |
+| Strategic map | [Panel shake, the knob + shadow stack, sprite lightness and the cursor draw order](strategic-map-gui.md) |
 | Click routing | [ClickFunc](click-func.md), [archived analysis/corrections](click-func-analysis.md) |
 | Combat HUD | [Callouts and colours](battle-hud-callouts.md), [ship panels](battle-ship-panels.md), [the panel's render pass: target clear, composites, sprite path](battle-panel-render-pass.md) |
 | Probe observations | [Seam tests](seam-test-run-1.md), [UI events and screens](ui-events-and-screens.md) |

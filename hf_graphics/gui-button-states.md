@@ -1,0 +1,395 @@
+# GUI button states: normal, focus, clicked and checked
+
+[Index](README.md) · [Calling guide](calling-guide.md) · [Native GUI cookbook](native-gui.md) · [Click routing](click-func.md) · [Strategic map](strategic-map-gui.md)
+
+Steam 1.163, image base `0x140000000`. Everything below is **[code]**, read in the
+`Highfleet.exe.unpacked.exe v1.163` program on 2026-12-07 with read-only decompiles and
+bounded instruction scans. No name, comment or bookmark was written for this page; see
+[the 2026-12-07 change log](../docs/ghidra/2026-12-07/ghidra-changes-2026-12-07.md).
+
+## The two layers that make a button look pressed
+
+A button that uses `detachment_button` art has **no pressed texture of its own** — the plate is the
+same quad in every state. The pressed look is two independent layers on top of it, and they are
+applied by different code:
+
+**Layer 1 — the state mesh (the one that actually reads as "pressed").** The element's
+`backnameUse` (`+0xaf8`) names a `Distortion` resource; on a press `Gui_StartElementDrag`
+(vtable `+0x110`) resolves it into `mediaHandle` (`+0xb78`), and every frame
+`TextGrid_LayoutProjected` (vtable `+0x2c8`) stretches that 4x4 mesh over the element's own
+rectangle. The three standard cells of `Media/Dst/distortion.png` are:
+
+| state | name | cell | look |
+|---|---|---|---|
+| normal | `gui_std` | 1,1,32x32 | light frame, **dark** interior |
+| hover | `gui_std_focus` | 67,1,32x32 | **bright** frame, dark interior |
+| **pressed** | `gui_std_click` | 34,1,32x32 | **light grey filled** interior |
+
+The rectangle is the element's, not the sprite's: `MAPMODE_MISSION_SHIP_CANVAS` is 75x50 under a
+96x85 plate, so the grey fill covers only the card's inner area. That is the "pressed effect on a
+smaller area" a mod sees when it compares its own whole-sprite tint with the game's.
+
+**Layer 2 — the frame sprite swap (a separate, checked state).** `Sound_UpdateRadioBandNoises`
+(`0x14013e9da` to `0x14013ea0f`) points the canvas's frame sprite at `button_03_check`
+(Static1 4011,3766,80x54) through `Gui_SetSpriteAnimation`; `handleRadioPanelSounds_`
+(`0x140159095`) points it back at `button_03_on`. Both are **frames with a transparent interior**
+(`button_03_check` is 71% opaque, centre alpha 0), designed to sit over a plate.
+
+The two layers are not alternatives: a mission card pressed by the player shows the grey
+`gui_std_click` fill from layer 1, and the frame art of layer 2 changes only when the click handler
+runs. A map-panel button such as `MAPMODE_INTERCOM` has **no `backnameUse` at all**
+(`initializeFleetMapGui?` `0x1401e450e` sets only `backname` and `backnameFocus`), so for those
+buttons layer 2 *is* the whole pressed look.
+
+### A button painted into a panel texture
+
+Static buttons need no sprite of their own: the game bakes them into the panel art. A mod button can
+do the same — paint it into `fleet_panel_04` (`Media/Tex/Mapmode2.png`, rect 3445,3411,461x660,
+hotspot 230,330), which `initializeFleetMapGui?` adds to `MAPMODE_FLEET` with `SetBackground_`.
+Nothing in any `.res` changes, because the art is inside an animation that already exists. What is
+left for a mod is the interaction area and the pressed mesh, and both are the button's *inner panel*
+in the sheet — `Mapmode2` x 3615..3681 and y 3881..3905 (67x25) for the current art.
+
+Converting sheet coordinates to screen coordinates for that panel, at 1920x1080:
+
+* `MAPMODE_FLEET` is created at `(graphicsFrameWidth * 0.5 - 414.5, 540 - graphicsFrameHeight * 0.5)`
+  — the first argument at `0x1401e2f6d`, the second at `0x1401e2edf`, both passed to the vtable
+  `+0x2c0` call at `0x1401e2f7d`.
+* `Body_ProjectPointToScreen` (`0x14004ec80`) adds the screen centre (`DAT_14801fd10` / `_14`) for a
+  GUI root, so GUI coordinates are centre-origin: the element sits at (1505.5, 540).
+* `SetBackground_` places the `fleet_panel_04` sprite at (-187, -410) (`0x1401e32a5`), and
+  `Sprite_PrepareRenderQuad` (`0x1402e02c0`) adds the sprite position to the base position, so the
+  art's hotspot point is at (1318.5, 130) and its top-left corner at (1088.5, -200).
+* An art pixel at panel-rect offset (ax, ay) therefore lands at (1088.5 + ax, -200 + ay).
+
+`MAPMODE_FLEET` is one of the panels `Gui_ApplyMapModePanelShake` moves with factor 0.5, the same
+factor as `MAPMODE_INSTRUMENTS`, so a mesh drawn at a fixed position plus the instrument panel's
+applied shake stays on the painted button.
+
+**Which cell to lay over it.** `gui_std_click` is the mesh a native standard button switches to, but
+its cell is the frame with a *light grey* fill: over a button painted into a dark panel texture it
+turns the button white. `gui_std` — the same frame with a **dark grey interior** — is the cell that
+reads as the panel dropping into shadow, and that is what `hf-ccu` uses for this button (v0.3.28).
+`gui_std_hat` (cell 1,34,32,32) is the solid black variant. All three are laid out the same way, so
+the choice is one constant.
+
+### What a mod-drawn button has to do
+
+A sprite submitted from a render seam has neither layer. To match the game's pressed look it needs
+both, and they have to be sized like the game's:
+
+* **The mesh** is what makes it read as pressed. Resolve `gui_std_click` with
+  `Media_FindByNameAndApply` (`0x140170270`) — for a `Distortion` that returns the `TextGrid` built
+  by `TextGrid_CreateObject` — and lay it out with `TextGrid_LayoutProjected` (`0x140168410`) over
+  the *inner* rectangle of the button art, not over the whole sprite. That function reads only
+  `+0x218`/`+0x21c` (size), `+0x91c`/`+0x91d`/`+0x91e` (`gui`/`scalable`/`shakeEnabled`),
+  `+0x95c`/`+0x960` (projected position), `+0x98c` (opacity), `+0xb78` (the grid) and
+  `+0xb80`/`+0xb84`/`+0xb88` (colour), so a scratch buffer carrying those fields is enough.
+* **The frame art** must be drawn *over* the button, never in place of it: its interior is
+  transparent, so replacing a filled button with it leaves a hole. And the two arts have to agree
+  in size and hotspot, or the frame visibly shifts — `button_03_check` is 80x54 with hotspot 40,27
+  against an 80x53 art with hotspot 40,26, so overlaying one on the other moves the frame by a pixel
+  and reads as "the button shifted" rather than "the button was pressed". A custom plate that is not
+  of this family at all is better off without layer 2.
+
+## The short answer
+
+**A button's background art never changes, and there is no "clicked" texture in any `Mapmode`
+atlas.** What changes is a **mesh overlay** drawn on top of the button: the element's
+`mediaHandle` (`+0xb78`) is a `TextGrid` object built from a `Distortion` resource in
+`Media/Dst/distortion.res`, and the state functions swap *which* distortion is loaded. Each
+frame the element's vtable slot `+0x2c8` lays that mesh out over the element's rectangle and
+submits its cells.
+
+| state | who switches to it | name field | resource |
+|---|---|---|---|
+| normal | `Gui_DeactivateElement` `0x14012ece0` (vtable `+0x320`) | `backname` `+0xab8` | `gui_std` |
+| focus / hover | `Gui_OnHoverEnter` `0x14012da30` (vtable `+0x120`), also `GUI::_HandleClick` | `backnameFocus` `+0xad8` | `gui_std_focus` |
+| **clicked / pressed** | `Gui_StartElementDrag` `0x14012cf20` (vtable `+0x110`) | `backnameUse` `+0xaf8` | `gui_std_click` |
+| checked / on | `Gui_ActivateElement` `0x14012d210` (vtable `+0x318`) | `backnameChecked` `+0xb18` | set by the builder |
+
+The field names are the ones the program already carries (`resetGuiStrings` `0x14015cc30`
+clears `mediaHandle` and the four strings, in that order).
+
+## The state art is a Distortion resource, not a texture
+
+`Media/Dst/distortion.res` declares one 256x256 texture, `Media\Dst\distortion.png`, and its
+`Distortion` blocks. The three standard-button states are three 32x32 cells of it with the same
+4x4 mesh:
+
+```text
+Distortion gui_std        rect = 1,1,32,32     mesh=4,4
+Distortion gui_std_click  rect = 34,1,32,32    mesh=4,4
+Distortion gui_std_focus  rect = 67,1,32,32    mesh=4,4
+```
+
+The same file holds `gui_std_hat`, `gui_std_text`, the `gui_mil*` family (with its own
+`_focus` / `_click` pair), the `slider_*` family and the `editor_*` / `hud_*` sets. Visually the
+`gui_std` and `gui_std_focus` cells are rounded-rectangle frames with a dark interior; the
+`gui_std_click` cell is the same frame with a **light grey interior** — that lighter fill is the
+whole "pressed" look. The art is authored in `Media/Dst`, which is why no clicked button can be
+found in `Media/Tex`.
+
+The `.res` keyword table at `0x1403be8f0` maps `Distortion` to id `0x16` (`Sprite` `0x12`,
+`Animation` `0x13`, `Font` `0x14`, `Particle` `0x15`, `StringTable` `0x17`); it is read by
+`Resource_ParseNextToken` `0x140173e20`.
+
+## The element fields
+
+`Body_ConfigureGuiShell` `0x14016a350` (GUI vtable `0x140360ed8` slot `+0x2c0`) writes them.
+Its signature is `(body, name, width, height, x, y, id, link2, owner, routeSlot, errorText,
+slotType)`, and the writes are:
+
+| offset | field | written from |
+|---|---|---|
+| `+0xa40` | identifier (`std::string`) | `name` |
+| `+0xca8` | id string | `id` |
+| `+0xab8` | `backname` | `link2` |
+| `+0xad8` | `backnameFocus` | `owner` |
+| `+0xaf8` | `backnameUse` | `routeSlot` |
+| `+0xd88` | font name | `errorText` |
+| `+0xda8` | font scale (float) | `slotType` |
+| `+0x1c0` | `meta` | `0x8000000000000` |
+| `+0x91c` / `+0x91d` / `+0x91e` | `gui` / `scalable` / `shakeEnabled` | `1` / `0` / `0` |
+| `+0xa14` | `ambient` | `1.0` |
+| `+0xa34` | `helpIndex` | `1` |
+| `+0x1f0` | `layer` | `0` |
+
+It finishes with `CreateShell` (`0x14004edd0`), which builds the element's own quad.
+
+`Gui_CreateStdChild` `0x140202e30` is the standard button: it creates the child and calls that
+slot with
+
+```text
+name        = the caller's name
+id          = &DAT_140352962
+link2       = "gui_std"
+owner       = "gui_std_focus"
+routeSlot   = "gui_std_click"
+errorText   = "flash_large_shadow"
+slotType    = 1.0
+```
+
+so a standard button's three states are the `gui_std`, `gui_std_focus` and `gui_std_click`
+resources, and its label font is `flash_large_shadow` at scale 1.0. Other builders pass
+different triples — `setMissionBackground?` (`0x1402743b0`) uses `button_03_top`,
+`button_03_on` and `detachment_button` for `MAPMODE_MISSION_SHIP`, `MAPMODE_MISSION_SHIP_CANVAS`
+and `MAPMODE_MISSION_SHIP_EMPTY`.
+
+## How a state change is applied
+
+Every switch goes through the same two helpers:
+
+```text
+Gui_ResolveMediaName(element, name)                     0x14016bc70
+    compares `name` with the cached string at +0xa98 (length at +0xaa8);
+    on a mismatch: handle = Media_FindByNameAndApply(Media_res, name); element->mediaHandle (+0xb78) = handle
+
+Media_FindByNameAndApply(media, name)                   0x140170270
+    record = CopyNameIntoMedia_(media, 0xb, name)        0x140178950   (bucket 0xb, name compare at record +0x8)
+    if (record) return record->vtable[+8](record, media) ; the "create object" slot
+```
+
+`CopyNameIntoMedia_` returns the resource **descriptor**; slot `+8` of that descriptor's vtable
+creates and returns the live object. For a `Distortion` block the descriptor's vtable is
+`0x140366d00` (set in `TextGrid_ParseResourceBlock` `0x1401794b0`, which allocates the 0x158-byte
+descriptor and parses `rect` into `+0x120..+0x13c` and `mesh` into `+0x140` / `+0x144`), and slot
+`+8` is **`TextGrid_CreateObject` `0x140178ed0`**:
+
+```text
+TextGrid_CreateObject(record, media)                     0x140178ed0
+    if (record->object /* +0x90 */ == 0)
+        grid = New(0x1a8); TextGrid_InitCellGrid(grid, record->cols /* +0x140 */, record->rows /* +0x144 */)
+        TextGrid_SetTextureHandle(grid, URTexture_EnsureCreated(media, record->textureName /* +0xa0 */, record->resgroup /* +0x88 */))
+        TextGrid_SetCellUVs(grid, rect...)               0x14016df00
+        SetIntField1a0(grid, record->+0x148); TextGrid_InitSlots(grid, record->+0x14c, record->+0x150)
+        record->object = grid
+    return record->object
+```
+
+`TextGrid_InitCellGrid` `0x14016d5b0` allocates `cols * rows` cells of **0x58 bytes** each, stores
+the column count at `+0x8` and the row count at `+0xc`, and sets the global
+`DAT_1439e8228 = CreateHGE(0x180)` — the HGE instance the grid quads are submitted through.
+
+The state functions, in the order the game reaches them:
+
+1. **Press.** `GuiElement_HandleMouseButton` `0x14012d370` (vtable `+0x100`) validates the
+   element (`+0x78` IsActive, `+0xca0`, `+0xca2`) and calls `Gui_SetActiveElement` `0x14025f1f0`
+   on a press, `Gui_ClearActiveElement` `0x14024c660` on a release. The drag virtual
+   `Gui_StartElementDrag` then runs and, when `+0xc7d == 0` and `+0xc98 == 0`, resolves
+   `backnameUse` — **this is the clicked state**.
+2. **Hover.** `Gui_OnHoverEnter` resolves `backnameFocus` under the same two flag tests.
+3. **Toggle.** `GUI::_HandleClick` `0x14012d050` calls vtable `+0x318` (`Gui_ActivateElement`)
+   when `+0xc7d == 0` and `+0x320` (`Gui_DeactivateElement`) when it is set, then resolves
+   `backnameFocus`. `Gui_ActivateElement` sets `+0xc7d = 1` and resolves `backnameChecked`;
+   `Gui_DeactivateElement` clears `+0xc7d` and resolves `backname`. Both also walk the child
+   vector `+0xc80..+0xc88` and switch the flagged children.
+4. **Reset.** `resetGuiStrings` `0x14015cc30` clears `mediaHandle` and empties all four names;
+   it runs after `SetBackground_` when an element is built.
+
+## What draws it
+
+The element's own draw chain never looks at the state. The mesh is drawn by **vtable slot
+`+0x2c8`**, which is a different function per body kind:
+
+| vtable | slot `+0x2c8` |
+|---|---|
+| GUI `0x140360ed8` | `TextGrid_LayoutProjected` `0x140168410` |
+| Body `0x1403615c8` | `Body_DrawTextGrids` `0x140168c00` |
+
+Both do the same job on `element->mediaHandle` (`+0xb78`):
+
+```text
+size   = (+0x218, +0x21c)                    ; GUI: as is. World body: / 0.142857, or / shadow * ZOOM_LEVEL
+origin = (+0x95c, +0x960) - size * 0.5       ; the body's projected render position, floored
+for row in 0..3, col in 0..3:
+    TextGrid_SetCellPosition(grid, col, row, ...)     0x14016de30   ; cell stride from TextGrid_SetCellUVs
+    TextGrid_SetCellColour(grid, col, row, argb)      0x14016de00
+TextGrid_DrawCells(grid, origin.x, origin.y)          0x14016da50
+```
+
+`TextGrid_LayoutProjected` builds the cell colour from the element's own colour
+**`+0xb80` / `+0xb84` / `+0xb88`** (three floats) and its accumulated opacity `+0x98c`;
+`Body_DrawTextGrids` uses plain white with the same opacity. `TextGrid_DrawCells` copies each
+cell's 0x58-byte layout into the four corners of a quad and submits it through
+`(*DAT_1439e8228->vtable[+0x2e0])(DAT_1439e8228, quad)` — the same submit slot
+`Hud_DrawSpriteAt` uses, but on the grid's own HGE object.
+
+`Gui_RenderElementPass` `0x14014f370` does not decompile (see the oversized-function list in the
+workspace `AGENTS.md`), so it was read by instruction scan. It touches **none** of the state
+fields: no read of `+0xad8`, `+0xaf8`, `+0xb18`, `+0xb78` or `+0xc7d` anywhere in its 6,642
+instructions. What it does read is `+0xd88` (the font name, at `0x14014fca5` and
+`0x140150898`, passed to the font helper `0x1401a8710`), `+0xda8` (the font scale),
+`+0xca0` (twice) and `+0xab8` (at `0x1401509aa` and `0x140150e65`, where it *overwrites* the
+string with a 12-character constant before drawing a scaled shape — a branch that belongs to
+another element kind, not to the standard button).
+
+## The mission panel's ship card, and what "pressed" means there
+
+`setMissionBackground?` (`0x1402743b0`) builds the mission panel, and it is the one place that
+shows how a card with a `detachment_button` plate is wired:
+
+| element | sprites | state names | rect |
+|---|---|---|---|
+| `MAPMODE_MISSION_SHIP` | `button_03_top` (Static1 4018,3313,63x36) | — | position only |
+| `MAPMODE_MISSION_SHIP_CANVAS` | `detachment_button` (Mapmode6 3994,3,96x85) and `button_03_on` (Static2 3,4038,80x54) | `gui_std`, `gui_std_focus`, `gui_std_click` | **75 x 50**, at 0,0 of the card |
+| `MAPMODE_MISSION_SHIP_EMPTY` | `detachment_button` | `gui_std`, `gui_std_focus`, `gui_std_click` | 75 x 50 |
+
+The canvas is created through GUI vtable `+0x2c0` (`Body_ConfigureGuiShell`) at `0x1402747c2` with
+`width = 75.0` (`0x140354850`) and `height = 50.0` (`0x140352824`); `Body_ConfigureGuiShell`'s
+signature is `(body, name, x, y, width, height, id, backname, backnameFocus, backnameUse, font,
+fontScale)`, so `R8`/`R9` carry the position and the two floats after them the size.
+
+**So the pressed look of a ship card is the `gui_std_click` mesh over a 75 x 50 rectangle**, not
+anything drawn over the whole 96x85 plate. `button_03_on` is part of the card's *base* art — it is
+created with `SetBackground_` alongside the plate and only re-applied on a click by
+`handleRadioPanelSounds_` (`0x140159095`) and `Gui_ApplyMissionShipMapMode` (`0x1401bc500`) — so
+drawing it on top of a plate as a "pressed" state reads as a second frame inside the plate's own.
+
+`SetBackground_` (`0x14001be50`) is `(gui, markerId, name, scale, isFile, insertIndex)`: it stores
+the second argument in the new sprite's `+0x114` and appends (or inserts at `insertIndex`) into the
+vector at `+0x8c0`. `+0x114` is a sort key (`Sort_IntrosortBy114` `0x140129a10`, used by
+`Gui_SetShipPreviewDesign`) and a HUD-marker id (`Hud_RegisterMarkerForBody` `0x14011c7f3`); it does
+not gate drawing, so both canvas sprites are drawn from creation.
+
+## What a map-panel button does when it is clicked
+
+The technique is a **sprite swap through `Gui_SetSpriteAnimation`** (`0x140052a10`, called
+`genericPressButton` from `!ClickFunc`), and the art has to come from the button's own family.
+
+**The mission panel's ship card**, which is the family `detachment_button` belongs to:
+
+| art | source | rect / hotspot | look |
+|---|---|---|---|
+| `detachment_button` | Mapmode6 3994,3 | 96x85 / 48,42 | the plate, with the `МОРАЛЬ` label |
+| `detachment_button_plain` | Mapmode6 3991,474 | 92x43 / 46,21 | a custom wide plate with a filled inner panel, no `МОРАЛЬ` label |
+| `button_03_on` | Static2 3,4038 | 80x54 / 40,27 | frame, transparent interior — **base art** |
+| `button_03_check` | Static1 4011,3766 | 80x54 / 40,27 | same frame, dark recessed interior — **pressed** |
+| `button_03_top` | Static1 4018,3313 | 63x36 / 31,18 | the inner panel of the card itself |
+
+`detachment_button_plain` is not a vanilla resource: it is art added to `Mapmode6.png` for the mod,
+declared in `Media/Tex/Mapmode6.res` as `Animation detachment_button_plain`. It has **no pressed
+counterpart of its own** — it is not the `button_03` frame with the interior filled, but its own
+plate (currently 92x43 at Mapmode6 3991,474), so the pressed look for it has to be layer 1, the
+`gui_std_click` mesh over its inner panel. The art is re-exported from time to time, so the rect in
+the `.res` and the inner-panel rectangle of the mesh both have to be re-measured from the PNG when
+it changes: the opaque bounds of the art and the run of non-dark pixels inside its dark ring.
+
+`setMissionBackground?` creates the canvas with the plate and the `button_03_on` frame, and
+`Sound_UpdateRadioBandNoises` at `0x14013e9da` to `0x14013ea0f` does this for the pressed state:
+
+```text
+element->sprites[0]->field_0x114 = 0;
+canvas = element->guiL2;                     /* +0xbd8 */
+if (canvas) Gui_SetSpriteAnimation(canvas, "button_03_check", spriteIndex, 0, 0.0);
+```
+
+`button_03_on` and `button_03_check` share their rect and hotspot, so the swap changes only the
+interior. `handleRadioPanelSounds_` (`0x140159095`) points the same sprite at `button_03_on`
+instead, which is the same art it already had.
+
+**The map panel's smaller buttons** use the `button_std` family — `button_std` (Static2 4018,870),
+`button_std_check` (4018,928) and `button_std_on` (4018,986), all 54x54 with hotspot 27,27. The
+`button_02` family is 80x54 like `button_03` (`button_02_check` Static1 4011,3650,
+`button_02_on` 4011,3708) but with a filled panel. `!ClickFunc`'s `MAPMODE_INTERCOM` branch
+(`0x140134d30`, cached decompile `hf_ml/analysis/clickfunc/clickfunc_1.163.c` lines 2920-2946) is:
+
+```text
+genericPressButton(element, "button_std_check", 0, 0);
+playSFXSound_(0xb, "switch_press", GlobalNode_, 80.0);
+if (profile->enigmaKey9[1] == 0) {
+    if (element->field_0xc00 == 0) { TarkhanGUIDispatchOperator(); element->field_0xc00 = 1; }
+    else { free("TARKHAN_HELP"); element->field_0xc00 = 0; }
+}
+```
+
+`MAPMODE_INTERCOM` is built in `initializeFleetMapGui?` at `0x1401e450e` with `backname = gui_std`
+and `backnameFocus = gui_std_focus` but **no `backnameUse`**, so the `gui_std_click` mesh is not
+what these buttons show when pressed either.
+
+## What this means for a mod
+
+* To give a mod-drawn button the vanilla pressed look, swap its art for the **check** art of the
+  same family, at the same rect and hotspot: `button_03_on` to `button_03_check` for a
+  `detachment_button` plate, `button_std` to `button_std_check` for a 54x54 map button. Do not tint
+  the sprite, do not add a frame on press, and do not lay a `gui_std_click` mesh over it.
+* Picking the wrong family is visible at once: `button_std_check` is 54x54 and replaces a 96x85
+  plate with a smaller button.
+
+
+
+* To give a mod-drawn sprite the vanilla pressed look, do not tint the sprite and do not add a
+  frame art. Resolve `gui_std_click` with `Media_FindByNameAndApply` (`0x140170270`) — for a
+  `Distortion` that returns the `TextGrid` built by `TextGrid_CreateObject` — and lay it out with
+  `TextGrid_LayoutProjected` (`0x140168410`) over the element's own rectangle. That function reads
+  only `+0x218`/`+0x21c` (size), `+0x91c`/`+0x91d`/`+0x91e` (`gui` / `scalable` / `shakeEnabled`),
+  `+0x95c`/`+0x960` (projected position), `+0x98c` (opacity), `+0xb78` (the grid) and
+  `+0xb80`/`+0xb84`/`+0xb88` (colour), so a mod can call it with a scratch buffer carrying those
+  fields instead of a real element.
+* `TextGrid_LayoutProjected` lays the 4x4 mesh out as a nine-slice: the outer cells keep a fixed
+  11.66 px (`(int)(index * 11.66)`), index 2 sits at `size - 10.666667` and index 3 at `size`, on
+  both axes (`0x140168580` to `0x14016864d`), then floors the origin and submits through
+  `TextGrid_DrawCells` (`0x14016da50`).
+* `Gui_StartElementDrag` is the press latch, but it is a *virtual*: a mod that wants the clicked
+  look for its own element must either build a native `Gui` element (so the game's own vtable
+  slots run) or re-apply `backnameUse` itself on press.
+* A seam-drawn sprite has no state at all — it is the same quad every frame, which is why a mod that
+  draws its own button has to add the state mesh itself. A button painted into a panel texture has
+  no sprite at all, and the mesh is then its *only* pressed look; `hf-ccu` v0.3.28 does exactly that
+  with `gui_std` over the inner panel of the button painted into `fleet_panel_04` — see
+  [A button painted into a panel texture](#a-button-painted-into-a-panel-texture).
+
+## Unknowns
+
+* Which of `+0xc7d` (on/off) and `+0xc98` (drag in progress) gate which state on a *held*
+  button: both tests appear in every state function, and the exact combination that keeps the
+  clicked mesh while the button is held was not traced.
+* Who writes the element colour `+0xb80` / `+0xb84` / `+0xb88` that
+  `TextGrid_LayoutProjected` tints the mesh with. `Gui_ResetButtonDefaults` `0x1401bc600` writes
+  the ARGB `0xffff9900` to `+0xe50` and calls `Gui_SetSpriteAnimation`; the path from that colour
+  to the mesh tint was not followed.
+* The `TextGrid` cell layout: `TextGrid_SetCellUVs` derives the per-cell UV step from the grid
+  dimensions and the source rect, and `TextGrid_SetCellPosition` offsets by the cell stride, but
+  the exact vertex placement of the 4x4 mesh over the element rect was not re-derived.
+* `Gui_RenderElementPass` is only partly read, so an unread branch could still touch a state
+  field through an offset this scan did not filter on.
