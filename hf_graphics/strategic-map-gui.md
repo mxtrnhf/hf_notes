@@ -523,10 +523,93 @@ Consequences for a mod that draws from `Body_UpdateRenderTransform`:
 * The shade `Link` is re-pointed on the close path (`Menu_SetupQuitScreen` `0x140243530`) and can
   briefly hold freed memory, so the `CODE_GUI`, active (`+0x48`) and identifier checks are not
   optional.
-* `Body_UpdateRenderTransform` has five call sites in this scene: the prebloom/outline loop
-  (`0x14030ba36`, over bodies with `mask +0x8b8` or `maskMesh +0x8f4`), two HUD marker loops
-  (`0x14030c0c7`, `0x14030c48d`), and the two stage loops. A guard on a panel body could submit into
-  the outline target.
+* `Body_UpdateRenderTransform` has five call sites in this scene itself and two more in the
+  functions it calls — see [the frame stamp and the seven call
+  sites](#the-frame-stamp-and-the-seven-call-sites) below. A guard on a panel body could submit into
+  the outline target, and a detour on the function's entry fires in whichever pass touches the body
+  first.
+
+## The frame stamp, and the seven call sites
+
+### The frame stamp is one int per render, shared by every pass
+
+`VideoTask_RenderMapScene` takes the stamp **once**, at `0x14030b8cf`:
+
+```text
+MOV RCX, [0x143a119e0]        ; HGE
+MOV RAX, [RCX]
+MOV EDX, 0x88ca6c00
+MOV R8D, 0x77359400
+CALL [RAX + 0x108]            ; -> EAX
+MOV ESI, EAX
+MOV [RSP + 0x54], EAX         ; the frame stamp
+```
+
+Every pass then reads that one slot: `MOV EDX, [RSP+0x54]` at `0x14030d2db` (stage loop 1),
+`MOV R13D, [RSP+0x54]` at `0x14030de91` (stage loop 2), `MOV R14D, [RSP+0x54]` at `0x14030c06f` and
+`MOV R15D, [RSP+0x54]` at `0x14030c3fa` (the two HUD marker loops), and `MOV EDX, ESI` at
+`0x14030ba31` (the prebloom/outline loop, from the same `MOV ESI, EAX`). The two functions the
+high-zoom branch calls take it as a pointer and pass it on unchanged: `Map_RenderSkyLayers`
+(`0x1402fbdb0`) reads `*param_2` for `Body_UpdateRenderTransform`, and `Hud_MarkerRenderLayers`
+(`0x1402fd1a0`) reads `*param_4`.
+
+`Body_UpdateRenderTransform` (`0x14004dd50`) returns at once when the stamp already equals the body's
+stored one at `+0x958`, and stamps it at the end. So the value's only guarantee is "the same within
+one render". **A mod must not use it to decide whether it has already drawn this frame** — `hf-ccu`
+did exactly that until v0.3.34, in its detour *and* in its M11 fallback, and the knobs and the button
+blinked whenever a render reused a stamp. The overlay now keeps its own "drawn since the last M11"
+flag, and logs a reused stamp once.
+
+### The seven call sites
+
+| call site | pass | bodies |
+|---|---|---|
+| `0x14030ba36` | prebloom / outline loop | `mask +0x8b8` or `maskMesh +0x8f4` |
+| `0x14030c0c7`, `0x14030c48d` | two HUD marker loops | marker bodies |
+| `0x14030d2e2` | **stage loop 1**, stages `0x3c..0x45` | the screen-space GUI |
+| `0x14030df2e` | **stage loop 2** | the same, after the shade pass |
+| inside `Map_RenderSkyLayers` (`0x1402fbdb0`) | sky / map layers, high zoom only | the global body grid |
+| inside `Hud_MarkerRenderLayers` (`0x1402fd1a0`) | marker layers | marker bodies |
+
+A detour on the function's **entry** fires in whichever of these passes touches the body first, so a
+mod that wants the screen-space GUI pass has to hook the **call site** instead. `hf-ccu` v0.3.34
+detours `0x14030d2e2` and `0x14030df2e`: the trampoline runs the callback with the call's own
+arguments still in RCX and EDX, makes the call the game would have made, and resumes after it. The
+patchy call bridge saves and restores `RAX`, `RCX`, `RDX`, `R8`–`R11` and `XMM0`–`XMM5`, and the
+Rust callback follows the ABI for the non-volatile registers, which is everything the surrounding
+code can rely on across a call.
+
+### High zoom: `ZOOM_LEVEL > 3`
+
+`IsHighZoomActive` (`0x1402213e0`) is the whole predicate:
+
+```c
+bool IsHighZoomActive(void) { return DAT_147fc6fe0 != '\0' && 3 < ZOOM_LEVEL; }
+```
+
+`0x1403c11cc` — the int next to `ZOOM_LEVEL` that the workspace calls `MAP_ZOOM_MODE` — is written
+only by `creatureLogic` (`0x140043c15`, `0x140043e5d`, `0x14004404f`, `0x140044b0e`, `0x140044cf4`)
+and tested five times in this scene:
+
+| address | what changes when it is 1 |
+|---|---|
+| `0x14030b52d` | two render scalars (`0x3f666666` and `[0x140354758]`) instead of `1.0` and `1.0` |
+| `0x14030bc22` | `Map_RenderSkyLayers` and the marker layers replace the body loop at `0x14030bc4a` |
+| `0x14030ceff` | the stage-loop scalar at `[RSP+0x58]` comes from `[0x140352798]` instead of `XMM14` |
+| `0x14030d24e` | a body's `z` (`+0x90c`) is forced to `[0x1403690d0]` and it is re-projected with `Body_ProjectPointToScreen` (`0x14004ec80`) |
+| `0x14030d364` | the same for a `CODE_GUI` body whose `+0xbc0` child has code `0x147`, followed by `0x1400f51c0` and an offset added to its render position |
+
+The scene also writes `ZOOM_LEVEL` itself, at `0x14030e4c0`, from `[RBP+0x1c]`.
+
+### The stage loop only renders bodies that are in a filter vector
+
+Both loops iterate a per-stage array at `0x143faa688 + stage * 0xea600` of 24-byte entries, with the
+count at `0x1403a51160 + stage * 4`. A first pass over the stage re-projects the `CODE_GUI` bodies
+whose identifier is `MAPMARK_MARK` (`0x140363c40`, 12 bytes) or contains `MAPMARK_RULER`
+(`0x140378200`, 13 bytes) or `MAPMARK_DEVIDER` (`0x140378210`, 15 bytes) — the search is a `memchr`
+for `'M'` followed by a `memcmp`. A second pass renders only the bodies that are also in a filter
+vector at `[RBP+0xc8]`, whose 24-byte entries hold the body pointer at `+8`; a body that is not in
+that vector is skipped, transform call included.
 
 ## Gating a seam draw to the map screen
 
