@@ -581,6 +581,14 @@ body:
 | `0x140313101` | `VideoTask_RenderMenuScene` (`0x14030f250`) — the title / menu / loading renderer, none of the map's render state | while the map is coming up |
 | `0x14030d2e7` | the call at `0x14030d2e2`, `VideoTask_RenderMapScene`'s first stage loop | the normal map frame |
 | `0x14030df33` | the call at `0x14030df2e`, the second loop | behind the ESC shade |
+| `0x140308b62` | `VideoTask_RenderBattleScene` | during a spectator raid (`hf-ccu` v0.3.38) |
+
+The site therefore depends on which scene is rendering, not only on which pass of one scene. A
+detour on the entry of `Body_UpdateRenderTransform` has to filter on the return address, and only
+`0x14030d2e7` puts a map overlay under the cursor *and* above the cockpit panels. Taking whichever
+pass touches the cursor first submits the sprites into the menu scene, into the battle scene, or
+into a pass that runs before `MAPMODE_SHADOW` — which then darkens the knobs on top of the overlay's
+own tint. `hf-ccu` v0.3.37 draws from `0x14030d2e7` only, with M11 as the fallback.
 
 So a detour on the entry of `Body_UpdateRenderTransform` has to **filter on the return address**: the
 only pass that puts the overlay under the cursor *and* above the cockpit panels is `0x14030d2e7`.

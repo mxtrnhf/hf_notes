@@ -147,6 +147,18 @@ The current ally reticles deliberately leave style set because the native pass
 restyles per draw; that local assumption is not a general library guarantee.
 `RenderEx(..., scale_x, 0.0)` uses matching Y scale in existing native-box code.
 
+`RenderEx` rewrites the quad it is given, and only the geometry. `Gfx_QuadSetGeometry`
+(`0x1401720e0`) reads the cached extents (`+0x188`/`+0x18c`) and hotspot
+(`+0x198`/`+0x19c`) and writes the four 0x58-byte corner records: position at `+0`,
+`-angle`/`cos`/`sin` at `+0xc`/`+0x10`/`+0x14`, the pixel extents at `+0x4c` and a ±1
+scale sign at `+0x54`/`+0x57`. It never touches the corner colours, and `SetColor`
+(`0x140172ae0`) never touches the geometry — with `corner = -1` it writes the four
+colours and nothing else. So the two are independent, and saving and restoring the
+four colours around a tinted `RenderEx` on a shared quad leaves that quad exactly as
+it was found, geometry included. A mod that draws a shared `Animation` quad still
+leaves its own placement in the geometry until the next caller rewrites it, which is
+the native behaviour every other caller already relies on.
+
 Assets: [image reference](images-and-sprites.md), [font inventory](fonts.md),
 [HGE formats and slots](../docs/engine-hge.md). Stock `hge_src` explains algorithms,
 but HighFleet's expanded x64/D3D11 layouts and vtable slots are not stock ABI.
