@@ -564,20 +564,30 @@ flag, and logs a reused stamp once.
 
 | call site | pass | bodies |
 |---|---|---|
-| `0x14030ba36` | prebloom / outline loop | `mask +0x8b8` or `maskMesh +0x8f4` |
-| `0x14030c0c7`, `0x14030c48d` | two HUD marker loops | marker bodies |
-| `0x14030d2e2` | **stage loop 1**, stages `0x3c..0x45` | the screen-space GUI |
-| `0x14030df2e` | **stage loop 2** | the same, after the shade pass |
+| `0x14030ba36` | a global body list at `0x143a51280`, count `0x143a51154`, kept when the body's vtable `+0x78` returns true | reads `mask +0x8b8` afterwards |
+| `0x14030c0c7` | a list at `0x146533c88`, count `0x143a51204` | `+0x1c0` has bits `0x405` and `0xd`, and `+0x92c` is zero |
+| `0x14030c48d` | a per-layer list, count at `0x1403a51200 + layer * 4` | the same `+0x1c0` test, plus the filter vector |
+| `0x14030d2e2` | **loop 1**, layers `0x3c..0x45` | the HUD marker tables — see below |
+| `0x14030df2e` | **loop 2** | the same, after the shade pass |
 | inside `Map_RenderSkyLayers` (`0x1402fbdb0`) | sky / map layers, high zoom only | the global body grid |
 | inside `Hud_MarkerRenderLayers` (`0x1402fd1a0`) | marker layers | marker bodies |
 
-A detour on the function's **entry** fires in whichever of these passes touches the body first, so a
-mod that wants the screen-space GUI pass has to hook the **call site** instead. `hf-ccu` v0.3.34
-detours `0x14030d2e2` and `0x14030df2e`: the trampoline runs the callback with the call's own
-arguments still in RCX and EDX, makes the call the game would have made, and resumes after it. The
-patchy call bridge saves and restores `RAX`, `RCX`, `RDX`, `R8`–`R11` and `XMM0`–`XMM5`, and the
-Rust callback follows the ABI for the non-volatile registers, which is everything the surrounding
-code can rely on across a call.
+**The two "stage loops" are HUD marker layer loops, not the screen-space GUI.** Their per-layer array
+is `0x143faa688 + layer * 0xea600` — `g_pHudMarkerTable`, `0xea600` bytes per layer — and the count
+is `0x1403a51160 + layer * 4`, which is `g_nHudMarkerCounts`; entries are 24 bytes and the body
+pointer is at `+8`. The cursor body is **not** in those tables: `Gui_ShowCursorTooltip`
+(`0x1401c5b40`) builds it with `stage = 0x45`, `gui = 1`, `layer = 0`, `meta = 0` and attaches it to
+`Level_m_world` through that object's vtable `+0x50`, so it lives in the global body list instead.
+
+That is why a mod that wants to draw under the cursor hooks the **entry** of
+`Body_UpdateRenderTransform` and not one of these call sites. `hf-ccu` v0.3.34 hooked `0x14030d2e2`
+and `0x14030df2e`, the hook never fired for the cursor, M11 drew the overlay, and the cursor
+disappeared under the knobs and the button — the log line `map overlay drawn from M11, the stage
+loop did not reach the cursor` is what identified it. v0.3.35 is back on the entry. The earlier
+reading that the cursor is "the last body of that loop" is wrong.
+
+Which of the three earlier passes draws the cursor was not determined; the entry detour covers all
+of them, and the first call in a render wins.
 
 ### High zoom: `ZOOM_LEVEL > 3`
 
@@ -603,8 +613,8 @@ The scene also writes `ZOOM_LEVEL` itself, at `0x14030e4c0`, from `[RBP+0x1c]`.
 
 ### The stage loop only renders bodies that are in a filter vector
 
-Both loops iterate a per-stage array at `0x143faa688 + stage * 0xea600` of 24-byte entries, with the
-count at `0x1403a51160 + stage * 4`. A first pass over the stage re-projects the `CODE_GUI` bodies
+Both loops iterate a per-layer array at `0x143faa688 + layer * 0xea600` of 24-byte entries, with the
+count at `0x1403a51160 + layer * 4`. A first pass over the layer re-projects the `CODE_GUI` bodies
 whose identifier is `MAPMARK_MARK` (`0x140363c40`, 12 bytes) or contains `MAPMARK_RULER`
 (`0x140378200`, 13 bytes) or `MAPMARK_DEVIDER` (`0x140378210`, 15 bytes) — the search is a `memchr`
 for `'M'` followed by a `memcmp`. A second pass renders only the bodies that are also in a filter
