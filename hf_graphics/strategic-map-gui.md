@@ -727,6 +727,30 @@ is the lead reticle under the cursor, not part of the radius. The function also 
 `Player_GetAimPoint` for the selected escadra, with the same style, width, zoom flag and
 clip rect, and with the same two colours.
 
+### Why that centre is wrong for a mod, and what to use instead
+
+Two things make `Player_GetAimPoint` a poor centre for a mod's own ring:
+
+* **High zoom** returns the tracked sensor contact's aim point (`owner+0xa40`), not the ship.
+* **A fleet in the air** is not drawn at `fleet+0x150`. `UpdateStrategicFleet`
+  (`0x140111ff0`) moves the fleet's own icon body (`fleet+0x2c0`, created with `CreateShell`,
+  stage `0x3c`) to `fleet+0x150` every frame, but while the fleet is airborne it also keeps a
+  list of **per-ship map bodies** at `fleet+0x288` (sentinel head; count at `+0x290`) and calls
+  `MapShipBody_FollowRoute` (`0x1401186a0`) on each node's `+0x10` — the loop at
+  `0x140113c30`..`0x140113c55`. That function steers the `Body` at `MapShipBody+0x50` toward
+  the fleet's cell with a turn-rate limit and a **20-unit step clamp**, so the drawn ships trail
+  the logical position while the fleet flies. Once the fleet has landed,
+  `MapShipBody_ClearOwnerList` (`0x1400f0f00`) deletes the members, frees the nodes and resets
+  the sentinel, so the list is empty on the ground.
+
+A mod that wants the ring on the ship therefore reads the first node of `fleet+0x288`
+(`node+0x10` → `MapShipBody`, `+0x50` → `Body`, position at `Body+0x128` / `+0x12c`), falls back
+to `fleet+0x150` when the list is empty, and projects the point itself with
+`Vec2_WorldToScreen(point, false, 1.3 if ZOOM_LEVEL == 1 else 1.0)` — `hf-ccu` v0.3.44 does
+exactly this. The ring's screen radius is `world_radius * [0x1403c11c4]`, the float
+`Gfx_DrawCircleClipped` multiplies by; `ZOOM_LEVEL` (`0x1403c11cc`) is the mode int the
+projections test, not that multiplier.
+
 ## Unknowns
 
 * The shake is **[code]** only. No play test has compared a shaken panel against a
