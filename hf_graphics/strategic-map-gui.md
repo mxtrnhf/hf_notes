@@ -677,6 +677,56 @@ Two globals that look like gates and are not:
   `Input_SetPlayerControls`, `0` by `Title_BuildMainMenu`, and `SIL` by
   `Level_ResetGlobalState`. Not a usable "title is up" flag.
 
+## The strategic missile launch radius ring
+
+`Hud_DrawMissileRangeIndicator` (`0x14027c170`, called from `handlePauseUnpause` `0x140228e60`)
+is the whole of the game's strategic missile range ring. It is one call to
+`Gfx_DrawCircleClipped` (`0x140244b00`) at **`0x14027c69e`**, and a mod that wants the same
+ring makes the same call.
+
+The radius is the largest `Stats::m_launched_range` (`stats+0x160`) over the four
+`MAPMODE_MISSILE_SW` launcher widgets, kept in the global `DAT_143a118f0` (`0x143a118f0`).
+The centre is **not** the fleet's map position: it is `Player_GetAimPoint(fleet, out)`
+(`0x1400f4fd0`), called at `0x14027c63d` with `out` at `[RSP+0x78]`.
+
+`Player_GetAimPoint` returns a **screen** point, not a world one:
+
+* `ZOOM_LEVEL != 1` (the normal map): `Vec2_WorldToScreen(fleet+0x150, false, 1.0)`.
+* `ZOOM_LEVEL == 1` (high zoom): walks the fleet's sensor list (`fleet+0x288` / `+0x290`)
+  for the first entry with `+0x94` or `+0x90` set and returns `*(Vec2*)(entry_owner+0xa40)`;
+  with no such contact it returns `(0, 0)`.
+
+The call, argument by argument (read from the disassembly, the decompiler's parameter mapping
+of this call is wrong):
+
+```text
+RCX  = &[RSP+0x78]     centre, from Player_GetAimPoint
+XMM1 = [0x143a118f0]   radius, world units
+R8D  = colour          0xffdd2727 while the target is out of reach, 0xffffffff inside it
+R9B  = 1               zoom-scale flag: Gfx_DrawCircleClipped multiplies radius by ZOOM_LEVEL
+[RSP+0x20] = 0         dashed flag, 0 = solid
+[RSP+0x28] = 3         line style
+[RSP+0x30] = 5         line width
+[RSP+0x38] = &[RSP+0x70]  clip min, (-FLT_MAX, -FLT_MAX) = 0xff7fffff twice
+[RSP+0x40] = &[RSP+0x50]  clip max, (+FLT_MAX, +FLT_MAX) = 0x7f7fffff twice
+```
+
+`Gfx_DrawCircleClipped(centre*, radius, ARGB, zoom_scale, dashed, style, width, clip_min*,
+clip_max*)` then draws `clamp(radius * ZOOM_LEVEL, 6, 128)` segments, each a
+`Gfx_DrawWorldLine(from, to, width, ARGB, style, 1, 0.0, 1, 1.0)` whose two ends must both
+lie inside the clip rect. Its screen-bounds cull compares the **centre** against
+`graphicsFrameWidth` / `graphicsFrameHeight`, which is only coherent because the centre is
+already a screen point.
+
+Everything after the ring in the same function — the two guide lines, the rotated triangle
+reticle and the `Gfx_DrawTriangleBatch` (`0x14024a4d0`, colour `0x19dd2727`, 3 vertices) —
+is the lead reticle under the cursor, not part of the radius. The function also sets
+`DAT_147fc6fd7 = 1`, the `MAP_TARGET_TOOL` byte, while a launcher widget is switched on.
+
+`hf-ccu` v0.3.43 draws its shelling radius with exactly this call, centred on
+`Player_GetAimPoint` for the selected escadra, with the same style, width, zoom flag and
+clip rect, and with the same two colours.
+
 ## Unknowns
 
 * The shake is **[code]** only. No play test has compared a shaken panel against a
