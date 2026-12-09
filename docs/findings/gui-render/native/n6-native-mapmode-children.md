@@ -203,7 +203,7 @@ pass draws it with the panel:
 | field | value |
 |---|---|
 | sprite | `sign_shell_hi`, index 0 (element stage 3 lands it on layer `0x44`) |
-| position | counter centre + `(67.25, -6.5)` (v0.3.70; the seam-drawn point was `(1481.75, 296.0)`) |
+| position | counter centre + `(67.25, -1.5)` (v0.3.71; 10 px above the seam-drawn `(1481.75, 296.0)`) |
 | scale | `0.5` (6.5x14.5 px) |
 | colour | RGBA `(194, 183, 165, 255)/255` = `0xFFC2B7A5` |
 
@@ -214,5 +214,6 @@ seam-drawn counter and icon were. Probe expectation: `font_len=8`, `text_len=6`,
 Version note: the v0.3.68 build bumped only the version and changelog; the source patch did not
 land in it. The real change is v0.3.69.
 
-v0.3.70 raises the icon 15 px from the seam-drawn point: local offset y `+8.5` → `-6.5`. Native
-sprite offsets are 1:1 with the panel (the counter is not scalable), so the 15 px is exact.
+v0.3.70 raised the icon 15 px from the seam-drawn point (`+8.5` → `-6.5`) and v0.3.71 lowered it
+5 px (`-6.5` → `-1.5`), so it now sits 10 px above the old seam-drawn point. Native sprite
+offsets are 1:1 with the panel (the counter is not scalable), so the px are exact.
