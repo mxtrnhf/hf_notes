@@ -75,14 +75,14 @@ The knobs keep the 0.5 sprite scale and the native shadow offset `+5/+10`.
 
 ## Input
 
-* The native button is matched in the `ClickFunc` (`0x14012f120`) hook by `guid` `CCU_BTN`;
-  the handler opens the shelling menu and swallows the click. It refuses while a warhead is
-  armed (`MAP_TARGET_TOOL`) or while the overlay is not live.
-* `Input_PushEvent` still detours, but only to swallow the left press/release and wheel over a
-  knob. The knob's `wheelable = 1` (`Body+0xa3b`) is set, but the event is consumed before the
-  engine's wheel handler, so CCU still owns the shelling amount. The tick writes the current
-  angle into each knob sprite's `+0x60`.
-* The counter text is copied into `GUI.text` (`+0xca8`) only when `counter_shells()` changes.
+* `ClickFunc` (`0x14012f120`): `CCU_BTN` opens the shelling menu and swallows the click (it
+  refuses while a warhead is armed, `MAP_TARGET_TOOL`); `CCU_KNOB_L/R` also return true so a
+  press on a knob cannot start a map drag.
+* `GUI_WheelFunc` (`0x140159440`): an entry hook at `0x140159449` matches the two knobs and
+  owns the wheel; see the v0.3.72 section for the dispatcher, the delta units and the hook
+  bytes. There is no `Input_PushEvent` detour any more.
+* The tick writes the accumulated knob angle into each sprite's `+0x60` and refreshes the
+  counter text when `counter_shells()` changes.
 
 ## Removed
 
@@ -217,3 +217,60 @@ land in it. The real change is v0.3.69.
 v0.3.70 raised the icon 15 px from the seam-drawn point (`+8.5` → `-6.5`) and v0.3.71 lowered it
 5 px (`-6.5` → `-1.5`), so it now sits 10 px above the old seam-drawn point. Native sprite
 offsets are 1:1 with the panel (the counter is not scalable), so the px are exact.
+
+## v0.3.72: native wheel and the final input cleanup
+
+Rollback anchor for the last build before this change: tag `ccu-known-good-v0.3.71`.
+
+### Dispatch chain
+
+`SomethingInputTask` (`0x14018dbf0`) accumulates wheel events into `InputTask+0x90` as a float
+(`case 6` at the event drain: `+0x90 += (float)key`). When it is non-zero, it picks
+`g_pHighlightedGuiElement` (or `g_pHeldShipPart` if a ship part is held) and calls the GUI wheel
+virtual at vtable `+0x2b0` (`0x14018e486`, `XMM1 = InputTask+0x90`). That slot is
+`Radio_HandlePanelClick` (`0x14012ee40`), which checks active (`[vtable+0x78]`) and `wheelable`
+(`Body+0xa3b`), then calls `GUI_WheelFunc(context, element, delta)` with the element in RDX and
+the delta in XMM2.
+
+The raw-input wheel handler has already divided the Win32 signed `usButtonData` by 120
+(`0x14017e874`: `MOVSX ECX, word ptr [RDI+0x1e]`, then the `0x88888889` magic multiply and
+`SAR 6`), so one notch is ±1.
+
+### Vanilla formulas
+
+| guid | rotation formula |
+|---|---|
+| `RADIO_BEARING_SWITCH` (20 chars) | `delta * mouseWheel / 20.0` |
+| `MAPMODE_RADAR_BEARING` (21) | `delta * mouseWheel / 15.0` |
+| `MAPMODE_IRST_BEARING` (20) | `delta * mouseWheel / 30.0` |
+| `MAPMODE_FUEL_HANDLE` (19) | `delta * mouseWheel * 5.0` (integer fuel, not a sprite angle) |
+
+`mouseWheel` (`0x1403c0e0c`) is 1.0 in the static image and can be changed by the options.
+CCU keeps its own `delta * mouseWheel / 10.0` so the feel stays the one already tested.
+
+### Hook
+
+The function's first bytes are `48 85 D2` (`test rdx,rdx`) and `0F 84 B5 11 00 00`
+(`jz 0x14015a5fe`) — the null guard — then `48 8B C4` (`mov rax,rsp`) and `48 89 58 08`
+(`mov [rax+8],rbx`) at `0x140159449`, and `push rbp` at `0x140159450`. The only code caller is
+`Radio_HandlePanelClick`, which already dereferenced the element, so the hook is placed *after*
+the null guard and steals the two `mov`s (7 bytes). The trampoline calls the handler, and on a
+match returns a bare `ret` (skipping the whole native body, which swallows the wheel); otherwise
+it replays the two stolen instructions and jumps back at `0x140159450`.
+
+On a match CCU turns the knob (`KNOB_ANGLE`, wrapped to ±π), plays `switch_on` (15.0, pitch
+0.7), applies `delta.round()` steps of the knob's 100/10 shell increment, re-writes the sprite
+angles and refreshes the counter text. The one-shot line
+`CCU: native wheel reached knob N` proves the native dispatch reaches the child.
+
+### Removed
+
+`PUSH_EVENT`, its six-byte prologue, the event-type constants, `PRESS_TARGET`, `WHEEL_STEPS`,
+`DRAG_TOTAL`, `OVERLAY_LIVE`, `LAST_SHAKE`, `LAST_POINTER`, `pointer_checked`, `knob_at`,
+`update_input`, `on_push_event` and `clear_input_capture`. Knob dragging is gone with them; the
+wheel is the only knob input, as on the vanilla knobs. `set_flags` now gives the knobs
+`clickable = 1` so `ClickFunc` sees and swallows their press.
+
+`shade_pass_active` and its `QUIT_SHADE_*`/`SHADE_AMOUNT`/`ELEMENT_CODE`/`CODE_GUI` constants are
+retained as the verified shade-test reference (marked `#[expect(dead_code, ...)]`); they no
+longer gate CCU input.
