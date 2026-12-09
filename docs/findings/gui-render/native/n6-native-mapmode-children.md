@@ -101,3 +101,31 @@ The `Body_UpdateRenderTransform` stage detour, the M11 fallback draw, the `hgeFo
   child's final `+0x8d8`/`+0x114` layer values.
 
 Related: [n4-panel-composite.md](n4-panel-composite.md), [../04-draw-order-and-symptoms.md](../04-draw-order-and-symptoms.md).
+
+## v0.3.65 follow-up: click and counter text
+
+The v0.3.64 log (`Highfleet_2026-12-09_15-09-30.log`) shows all four children in the GUI
+dumps, active and at the intended positions:
+
+```text
+CCU_BTN[Gui]    act=2 pos=(-213,-260) size=86x41
+CCU_COUNT[Gui]  act=2 pos=(-91,-242)  size=114x21
+CCU_KNOB_L[Gui] act=2 pos=(-150,-287) size=40x41
+CCU_KNOB_R[Gui] act=2 pos=(-88,-287)  size=40x41
+```
+
+Two gaps remained:
+
+* **Button click.** The `ClickFunc` handler required `OVERLAY_LIVE`, which is set from the
+  tick and can be false at the input moment. v0.3.65 removed that gate (keeping only
+  `map_ready`, prelanding and the missile-targeting guard), added
+  `CCU: button click …` / `CCU: shelling menu open=…` logs, and swaps the button sprite to
+  `button_artillery_check` for six ticks as click feedback.
+* **Counter text.** The text element has no sprite, so `Body_UpdateHudMarkers` may not create
+  a marker/transform for it; `GUI.computedOpacity`/`screenPos` then stay unset and the native
+  text is invisible. v0.3.65 adds a zero-scale `sprite_unset` backing sprite to force
+  marker registration/transform while remaining visually invisible.
+
+If the counter is still invisible, the next check is whether the element receives a **type-1**
+marker (`Hud_MarkerType1Render` `0x1402e1140` calls the draw virtual at `+0x238`) or only a
+type-2 sprite marker; the fallback is a native `Panel` text child or a `TextGrid`/art label.
