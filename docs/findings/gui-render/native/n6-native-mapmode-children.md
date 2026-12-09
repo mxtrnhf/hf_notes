@@ -274,3 +274,16 @@ wheel is the only knob input, as on the vanilla knobs. `set_flags` now gives the
 `shade_pass_active` and its `QUIT_SHADE_*`/`SHADE_AMOUNT`/`ELEMENT_CODE`/`CODE_GUI` constants are
 retained as the verified shade-test reference (marked `#[expect(dead_code, ...)]`); they no
 longer gate CCU input.
+
+### Verified on 2026-12-09 (v0.3.72, `Highfleet_2026-12-09_15-59-07.log`)
+
+* `CCU: native MAPMODE_FLEET controls built` — all four children.
+* `CCU: counter probe meta=0x8000000000000 code=0x4000f stage=3 ready=0 opacity=1.0
+  computed=1.0 screen=(0,0) text_len=6 font_len=8 sprites=1` — the probe runs at build time,
+  before the game's HUD-initialise pass sets `+0x910`; `ready=0` and `screen=(0,0)` there are
+  expected, and the strings are the restored `radio_20` (8) and six digits.
+* `CCU: native wheel reached knob 0` — the `GUI_WheelFunc` hook is reached with a CCU knob as
+  the highlighted element, so the hovered-element pick does return the custom child.
+* `CCU: button click …` / `CCU: shelling menu open=true`, and a full barrage ran with no CCU
+  warning, error or crash. The last crash dump in `Modloader/logs` is still the v0.3.66
+  `CopyString` one from 15:21.
