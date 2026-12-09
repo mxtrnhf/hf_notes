@@ -8,7 +8,8 @@ CCU v0.3.61 creates `CCU_KNOBS` as a `Gui` child of `MAPMODE_FLEET` (stage 2, tw
 but it is not visible. The vanilla knob children of the same panel are visible.
 
 Status: **complete for the marker-layer mechanism, the coordinate frame and the composite
-block; the last leg of the panel's own art path is still open (§5, §7).**
+block; the first version's stage arithmetic for `MAPMODE_FLEET` was corrected in the v0.3.62
+follow-up (§8) — the panel is stage `0x41`, not the constructor default.**
 
 The short answer, for the reader in a hurry:
 
@@ -82,9 +83,13 @@ becomes the sprite's marker-layer offset**:
 (two corrections to n3 §1.1: there are **four** backgrounds, not three, and the `-109/230`
 call is `fleet_panel_03`; the `-187/-410` one is `fleet_panel_04`.)
 
-The element's own stage is never written: the only `+0x8d8` store in the function is the one
-for the *previously created* element at `0x1401e2ec5` (`0x40`). `Body_InitDefaultFields`
-writes the default `+0x8d8 = 2` at `0x140049613`, so the panel keeps **2**.
+The element's own stage is written **at the very end of the builder**, not near its creation:
+`0x1401e49a9 MOV dword ptr [RBX + 0x8d8], 0x41`, and `RBX` still holds `MAPMODE_FLEET`
+(set at `0x1401e2f1f`, reloaded only in the epilogue at `0x1401e4a35`). So the panel is
+**stage `0x41`**, and the children created between `0x1401e3345` and `0x1401e499f` are all
+attached to it. `Body_InitDefaultFields` (`+0x8d8 = 2`, `0x140049613`) is only what the panel
+would have kept without that write. Layer consequences are in §8; the earlier statement here
+("no `+0x8d8` write -> default 2") was wrong.
 
 ### 1.2 The three marker bands, and why "layer 0" is not a thing
 
@@ -137,20 +142,31 @@ Two consequences that matter for CCU:
   child whose sprites sit on its parent's layer draws **on top of** the parent's art, and a
   child whose sprites sit one layer lower draws **under** it.
 
-### 1.4 What is actually on the panel's own layer
+### 1.4 What is actually on the panel's own layers
 
-With the arithmetic above: `detachment_back` (`+0x114 = -1`) -> 3, `fleet_panel_01|_04`
-(`+0x114 = 2`) -> 6, `fleet_panel_03` and `fleet_panel_04` (`+0x114 = 0`) -> 4, the type-1
-marker (label draw) -> 4.
+The panel's own stage is `0x41` and the level root (`[0x147fc6f88]`, a plain `Node` allocated
+by `CreateLevelSingleton` `0x1402c8950` with `0x128` bytes) is **not** a `Body`, so
+`Body_GetInheritedStage` adds nothing to it (§8.1). Final layers are therefore:
 
-Only the **index-2 sprite** lands inside the campaign band. That sprite is the one whose name
-is built at `0x1401e3013`-`0x1401e3037` from `0x14036db30` with the tail chosen by
-`[0x1403c0e1c] == 2` and by `coreLanguage` (the `_eng` append at `0x1401e3225`) — i.e. the
-language-specific **main panel face**, which is why the panel reads as `fleet_panel_04` in
-game. The index-0 copies at `0x1401e3198`/`0x1401e32a0` sit on layer 4 and are not submitted
-by the campaign band; the index-`-1` `detachment_back` sits on 3 and is not submitted either.
-That is consistent with the observed screen (one panel face, not four stacked faces) and it
-is the reason the *index argument* is the field to look at for any new art.
+| surface | `+0x8d8` | sprite `+0x114` | layer |
+|---|---|---|---|
+| `detachment_back` | 0x41 | `-1` | 0x40 |
+| `fleet_panel_03`, `fleet_panel_04` | 0x41 | 0 | 0x41 |
+| built `fleet_panel_01`\|`_04` (**the face**) | 0x41 | `2` | **0x43** |
+| `MAPMODE_MISSILE_SW` x4, `MAPMODE_MISSILE_FIRE`, `MAPMODE_MISSILE_TYPE_SELECT` | 2 | 0 | **0x43** |
+| `MAPMODE_MISSILE_TYPE` | 3 | 0 | 0x44 |
+| `MAPMODE_FLEET_OVERLAY` x7 | `-4` | 0 (mesh only) | 0x3d |
+| `CCU_KNOBS` (v0.3.62) | 2 | 0 | **0x43** |
+| `CCU_KNOBS` (v0.3.61) | 2 | `-1` | 0x42 |
+
+The index-2 sprite is the one whose name is built at `0x1401e3013`-`0x1401e3037` from
+`0x14036db30` with the tail chosen by `[0x1403c0e1c] == 2` and by `coreLanguage` (the `_eng`
+append at `0x1401e3225`) — the language-specific **main panel face**, which is why the panel
+reads as `fleet_panel_04` in game.
+
+`0x43` is *not* in the campaign band (`Hud_MarkerRenderLayers`, 6..0x27): it is in the map
+scene's `0x3c..0x45` loop. §8 corrects §2.3 of this note: the panel never goes through
+`Hud_MarkerRenderLayers` at all.
 
 ---
 
@@ -232,28 +248,29 @@ vt=0x360ed8` (its 17-character name is blank in the dumper). Both are children o
 ```
 
 `Body_UpdateHudMarkers` reads exactly that field as the per-sprite layer offset
-(`iVar12 = *(int *)(lVar10 + 0x114)`, then `iVar3 = iVar12 + layer`). So:
+(`iVar12 = *(int *)(lVar10 + 0x114)`, then `iVar3 = iVar12 + layer`). So, with the panel's
+own stage being `0x41` (§1.1, §8.1) and the knob children on stage 2:
 
-| sprite | `+0x114` | marker layer (panel = 4) | in the campaign band 6..0x27? |
+| sprite | `+0x114` | marker layer | in the campaign band 6..0x27? |
 |---|---|---|---|
-| vanilla `radio_switch_01` / `_sh` | `0` (calls pass `EDX = 0`) | 6 | **yes** |
-| CCU `radio_switch_01(_sh)` x4 | **`-1`** (CCU passes index `-1`) | **5** | **no** |
+| vanilla `radio_switch_01` / `_sh` | `0` (calls pass `EDX = 0`) | `0x43` | no — it is in the `0x3c..0x45` loop |
+| CCU `radio_switch_01(_sh)` x4 (v0.3.61) | **`-1`** (CCU passed index `-1`) | **`0x42`** | no |
+| CCU `radio_switch_01(_sh)` x4 (v0.3.62) | `0` (index `0`) | **`0x43`** | no |
 
-That is the whole bug: `map_overlay.rs::configure_native_knobs` calls
-`set_background(child, -1, name, -1.0, 0, -1)` — the first `-1` is the *index*, and it is also
-the marker offset. The child body itself is on layer 6 (own `+0x8d8 = 2` plus the panel's 4),
-which is why the *element* is active and the dump looks right, but its four sprite markers are
-all one layer lower, outside the band that `Hud_MarkerRenderLayers` starts at.
+The index mechanism is real: v0.3.61 put the sprites on `0x42`, i.e. **one layer below the
+panel face (`0x43`)** and below every missile control (`0x43`), which is why the face covered
+them. v0.3.62 moved them onto `0x43`, the vanilla knob layer and the face layer, which is
+necessary but — per the 13:39 run — not sufficient. §8 works out what is left.
 
-Even with the band at 1, the same offset would put the knobs **under** the panel face: the
-parent's own sprite markers are appended before the recursion into children, so layer 5 is
-submitted before layer 6 and the opaque panel face overwrites the knobs. `-1` is wrong under
-either band.
+Even at the same layer the ordering rule matters: the parent's own sprite markers are appended
+before the recursion into children (step 3 before step 5 in `Body_UpdateHudMarkers`), so a
+child on its parent's layer is submitted after the parent's art, and a child on `layer-1` is
+submitted before it. `-1` is wrong under either band.
 
-### 3.3 The remedy
+### 3.3 The remedy for the offset (superseded by §8.3 for the stage value)
 
-No rebuild, no `Load`, no `setupVideoTask?` re-run, no vtable call. Three lines at most, all
-already in the mod's vocabulary:
+The offset itself needs no rebuild, no `Load`, no `setupVideoTask?` re-run and no vtable call.
+One write per sprite:
 
 ```text
 ; in configure_native_knobs, after each SetBackground_ call
@@ -262,28 +279,17 @@ already in the mod's vocabulary:
 
 or equivalently pass `index = 0` instead of `-1` to `SetBackground_`
 (`set_background(child, 0, name, -1.0, 0, -1)`), which writes `+0x114 = 0` for you. Keep
-`insert = -1` (the sixth argument) so the sprite is still appended in vector order.
+`insert = -1` (the sixth argument) so the sprite is still appended in vector order. That is
+what v0.3.62 does; on its own it did not make the knobs appear (§8).
 
-The four appended sprites then land on layer 6, in vector order, **after** the parent's own
-sprite markers of that layer (step 3 before step 5 in `Body_UpdateHudMarkers`), so:
-
-* they are inside the campaign band and are drawn before the map post;
-* they are drawn above the panel face and above the index-0 backgrounds on layer 4;
-* they inherit the panel's transform (`+0x95c`/`+0x96c`/`+0x970`/`+0x980`/`+0x988`), its
-  opacity chain (`+0x98c`) and its `+0x954` shader float, exactly like the vanilla knobs;
-* they are dimmed by `MAPMODE_SHADOW` (layer `0x3f`) and by the map post, and hidden with the
-  panel (`+0x48`, `+0x8f8`), because both loops test those before the transform.
-
-If a belt-and-braces separation from the panel face is wanted (for example if a future panel
-variant moves the face onto layer 6 as well), also raise the child body one layer:
-`*(i32*)(child + 0x8d8) = 4` (currently 2), which yields layer 8 — still inside the band and
-strictly above everything on 6. Both changes are safe with respect to the band because 8 is
-well below `0x28`.
+With `+0x114 = 0` the sprites inherit the child body's layer, in vector order, **after** the
+parent's own sprite markers of that layer, so they inherit the panel's transform
+(`+0x95c`/`+0x96c`/`+0x970`/`+0x980`/`+0x988`), its opacity chain (`+0x98c`) and its `+0x954`
+shader float, exactly like the vanilla knobs.
 
 Do **not** try to solve this by creating the child earlier (end of `initializeFleetMapGui?`,
 or from the panel's creation). Timing has no effect: the marker table is rebuilt every frame
-from the live tree. The dump proves the child is already in the tree and active; only its
-marker offset is wrong.
+from the live tree. The dump proves the child is already in the tree and active.
 
 ### 3.4 The coordinate frame is parent-relative
 
@@ -296,7 +302,7 @@ So `+0x128`/`+0x12c` are **parent-local, centre-origin**, and `Body_ProjectPoint
 (and `Sprite_PrepareRenderQuad`, which adds `[0x14801fd10]`/`[0x14801fd14]` = screen half
 extents) turns the accumulated body position into screen pixels. Both the vanilla knob child
 and `CCU_KNOBS` therefore sit at screen `(1356, 253)` — the arithmetic in the mod is right;
-only the marker layer was wrong.
+the marker layer was the first wrong thing, and §8 covers what remained after it was fixed.
 
 ---
 
@@ -306,15 +312,16 @@ There are **two** different shading regimes on the same panel, and they must not
 
 | surface | draw site | inside map post (brightness 0.9 / contrast 1.2 / glitch / screen_on)? | above `MAPMODE_SHADOW` (0x3f)? | inside ESC shade / landing `BLACK`? |
 |---|---|---|---|---|
-| panel face and its knob children | marker band 6..0x27 (`0x1402fd243`) | **yes** | **no** (6 < 0x3f) | yes |
+| panel face and its knob children | loop `0x3c..0x45` (`0x14030cea6`), layer `0x43` | **yes** | **yes** (`0x43 > 0x3f`) | yes |
 | roster / preview sprite + `displayShortage` | `0x14030d9b5`, after `0x14030d9b0` | **no** | **yes** | yes (it is before `0x14030db31`) |
 | CCU counter and button | M11 `0x14030dae4` | **no** | **yes** | yes |
 
 So "the panel's pixels are a post-post composite" is only true of the **roster/preview** part;
-the **panel face and the knobs are inside the post and under the shadow overlay**, which is
-precisely why a seam sprite could never match them (n3 §3.4 items 2-5 still stand) and why
-the native child is the right mechanism — its shading is the vanilla knob's shading by
-construction.
+the **panel face and the knobs are inside the post** (layer `0x43`, in the `0x3c..0x45` loop)
+**and above `MAPMODE_SHADOW`** (`0x43 > 0x3f`), which is why a seam sprite could never match
+them (n3 §3.4 items 1, 4-5 still stand; item 2, "the knobs sit under the 0x3f shadow", is
+wrong for this panel — see §8.4) and why the native child is the right mechanism: its shading
+is the vanilla knob's shading by construction.
 
 What the composite does to its pixels, precisely: it sets the sprite's corner field `+8` to
 one float (`0x14030da3b`, `Gfx_QuadSetCornerField8`, corner `-1`), sets blend state 6 at
@@ -329,10 +336,11 @@ words the composite is shaded by **being drawn after the post**, not by a shader
 
 * Against the **composite**: yes, and that is what v0.3.61 already does — M11 is after
   `0x14030d9b5` and before the shade, so both are post-free and both are dimmed by ESC.
-* Against the **panel face / vanilla knobs**: no. M11 is outside `brightness`/`contrast`/
-  `glitchPower`/`isOffsetY`/`screen_on` and above `MAPMODE_SHADOW`; the marker band is inside
-  both. Replicating the two scalars from `0x143a1198c`/`0x143a11990` fixes the average level
-  but not the CRT roll/tear or the shadow overlay's gradient (n3 §3.4, 04 §4 item 4).
+* Against the **panel face / vanilla knobs**: no *by this route*. M11 is outside
+  `brightness`/`contrast`/`glitchPower`/`isOffsetY`/`screen_on`, while the face and the knobs
+  are inside it (layer `0x43` in the `0x3c..0x45` loop, drawn before the post). Replicating the
+  two scalars from `0x143a1198c`/`0x143a11990` fixes the average level but not the CRT roll/tear
+  (n3 §3.4, 04 §4 item 4).
 * The only native way onto the composite's surface is to *be drawn by that block* — i.e. a
   patch at `0x14030d9b5`-`0x14030da75` that submits extra quads after `hgeSprite::Render`
   and before `displayShortage`. That is not an attachment API and it is out of scope for a
@@ -349,14 +357,17 @@ words the composite is shaded by **being drawn after the post**, not by a shader
 
 Confirmed `[code]`:
 
-1. `MAPMODE_FLEET` keeps the default stage `2` from `Body_InitDefaultFields`
-   (`0x140049613`); no `+0x8d8` write exists for it in `initializeFleetMapGui?`.
-2. `Body_GetInheritedStage` `0x140033b00` adds `+0x8d8` along the whole master chain, so the
-   panel is 4 and its knob children are 6 when the root is 2.
+1. `MAPMODE_FLEET` gets **stage `0x41`** at the end of `initializeFleetMapGui?`
+   (`0x1401e49a9`, `RBX` = the panel since `0x1401e2f1f`). The constructor default from
+   `Body_InitDefaultFields` is `2` (`0x140049613`) but the panel does not keep it. §8.1.
+2. `Body_GetInheritedStage` `0x140033b00` adds `+0x8d8` along the master chain, and the level
+   root `[0x147fc6f88]` is a plain `Node` (0x128 bytes, ctor `0x14027f200`), not a `Body`, so it
+   contributes **0**: the panel is `0x41`, its knob children `0x43`.
 3. The campaign cockpit band is **6 .. 0x27**, drawn by `Hud_MarkerRenderLayers`
    `0x1402fd1a0` (`uVar8 = 6` when `IS_IN_CAMPAIGN_` or `BOOL_147fc6fd2`, loop test
    `CMP EBP,0x28` at `0x1402fd4d7`); the map scene then draws `0x28..0x3b` (`0x14030c3e1`)
-   and `0x3c..0x45` (`0x14030cea6`).
+   and `0x3c..0x45` (`0x14030cea6`). The panel and its knobs live in the last of these, **not**
+   in the 6..0x27 band.
 4. `SetBackground_` `0x14001be50` writes its `index` argument to `Sprite+0x114`, and
    `Body_UpdateHudMarkers` `0x14002d7b0` uses that field as the per-sprite layer offset.
    CCU passes `-1`; the vanilla knob builder passes `0`.
@@ -378,13 +389,10 @@ Confirmed `[code]`:
 
 Uncertain / not read:
 
-* **The last leg of the panel face.** The index-2 sprite lands on layer 6 and explains one
-  visible face, but the index-0 `fleet_panel_03`/`fleet_panel_04` sprites land on layer 4 and
-  the index-`-1` `detachment_back` on 3, i.e. below the campaign band. Either those three are
-  deliberately invisible in the campaign (and `fleet_panel_04` is the *localized* name of the
-  index-2 sprite, which the `_eng` branch at `0x1401e3225` supports), or a clamp/offset I did
-  not find lifts them. A live read of the panel's four `Sprite+0x114` values and of
-  `[0x147fc6f88]+0x8d8` would settle it in one dump.
+* **What is still hiding the v0.3.62 knobs at layer `0x43`.** They are on the vanilla knob
+  layer and on the panel-face layer, and children are registered after the parent's sprites,
+  so the layer no longer explains the symptom by itself. §8.3 ranks the remaining candidates
+  and gives the one-run diagnostic.
 * Whether `fleet_panel_04` (as opposed to the index-2 sprite) really is the face the player
   sees in the English build; `hf_graphics/gui-button-states.md` assumes it is. If the panel
   face is the index-2 sprite, painting a button into `fleet_panel_04` per that page needs
@@ -419,18 +427,210 @@ Corrections to existing pages:
   `fleet_panel_03`. n3 §9 item 1 ("which renderer draws layers 0..0x27") is answered by
   `Hud_MarkerRenderLayers` with the campaign floor of **6**.
 * n3 §1.1's "constructor default 0" for `+0x8d8` is wrong: the default is **2**
-  (`0x140049613`), which is why the vanilla knobs are exactly on the first campaign layer.
+  (`0x140049613`). `MAPMODE_FLEET` overrides it with `0x41` at the end of its builder, so the
+  default only matters for the children.
 
 ---
 
 ## 7. Remaining questions
 
 1. One live dump of `[0x147fc6f88]+0x8d8`, `MAPMODE_FLEET+0x8d8`, the four
-   `MAPMODE_FLEET` sprite `+0x114` values and `CCU_KNOBS+0x8d8` — settles the layer
-   arithmetic and the panel-face question in §5 at once.
+   `MAPMODE_FLEET` sprite `+0x114` values, `CCU_KNOBS+0x8d8` and `CCU_KNOBS`'s sprite `+0x78`
+   / `+0x68` / `+0x128` — settles the remaining question in §8.3 in one run.
 2. Which function binds `[0x14800efc8]` during normal map play, and what it renders into it
    (the roster? the preview? both?).
 3. Whether the index-2 sprite is the *only* visible panel face in the English build, and
    therefore whether `fleet_panel_04` painting is still the right route for static art.
 4. Whether `Hud_MarkerRenderLayers`'s battle floor of 1 also applies to any map sub-scene
    (landing, shipworks), which would change where a child of a panel can be put.
+
+---
+
+## 8. v0.3.62 follow-up: which layer the missile panel occupies
+
+The v0.3.62 run (`Modloader/logs/Highfleet_2026-12-09_13-39-00.log`, `hf_ccu_v0.3.62`,
+`CCU_KNOBS[Gui] act=2 pos=(-150,-287) size=124x41` in all eight dumps) shows the knobs still
+invisible after the `+0x114` fix. The premise of the follow-up question — "layer 6 is below
+the missile panel" — does not hold: **the panel is not on layer 6 at all.** The panel is stage
+`0x41`, its face and the whole missile cluster are on `0x43`, and the campaign band
+(6..0x27) never contains any of them.
+
+### 8.1 The stage of `MAPMODE_FLEET` is `0x41`, not the default
+
+`initializeFleetMapGui?` writes the panel's stage **at the end of the builder**, after the
+last child:
+
+```text
+1401e499f  MOV dword ptr [RDI + 0x8d8], 0x3       ; MAPMODE_MISSILE_TYPE (child)
+1401e49a9  MOV dword ptr [RBX + 0x8d8], 0x41      ; MAPMODE_FLEET
+```
+
+`RBX` is loaded with the panel at `0x1401e2f1f` and is not rewritten anywhere in the body
+(checked by scanning every `MOV/LEA/POP/XOR/ADD/SUB` destination in `0x1401e3b00`-`0x1401e4a40`
+and `0x1401e3340`-`0x1401e3b00`: the only later `RBX` write is the epilogue reload at
+`0x1401e4a35`). §1.1/§5 of this note said "no `+0x8d8` write -> default 2"; that was wrong.
+
+### 8.2 The level root contributes nothing, and the element stages in the builder
+
+`Body_GetInheritedStage` `0x140033b00` adds `+0x8d8` only for ancestors whose `code` passes
+`CODE_BODY`. The panel's master `[0x147fc6f88]` is allocated by `CreateLevelSingleton`
+`0x1402c8950` as **`0x128` bytes** and constructed by `0x14027f200` (children list at `+0x50`,
+classname at `+0x80`, `+0xe0 = 0xf`) — that is the plain `Node`, not a `Body` (0xe98), so the
+loop stops at it and the accumulated stage is just the element's own. This is also why the
+game's own top stage `0x45` is exactly the clamp ceiling in `Body_UpdateHudMarkers`, and why
+`BLACK` at `0x44` covers the `0x3f..0x43` panels.
+
+Every stage the fleet builder assigns, read from `initializeFleetMapGui?`:
+
+| element | `+0x8d8` | site |
+|---|---|---|
+| `MAP_CHART` (9 sprites) | `0x3f` | `0x1401e244e` |
+| `MAPMODE_SHADOW` | `0x3f` | `0x1401e28fc` |
+| `MAPMODE_WIRES` | `0x3f` | `0x1401e29d6` |
+| element before the panel (`detachment_button` family) | `0x40` | `0x1401e2ec5` |
+| **`MAPMODE_FLEET`** | **`0x41`** | **`0x1401e49a9`** |
+| `MAPMODE_FLEET_OVERLAY` x7 | **`-4`** | `0x1401e3579`, `0x1401e3654`, `0x1401e372f`, `0x1401e380a`, `0x1401e38e5`, `0x1401e39c0`, `0x1401e3a9b` |
+| `MAPMODE_ASK` | 2 (default) | created `0x1401e33ee`, no stage write |
+| `MAPMODE_MISSILE_FIRE` | 2 | `0x1401e446e` |
+| `MAPMODE_FUEL_HANDLE` | 2 | `0x1401e47ab` |
+| `MAPMODE_MISSILE_TYPE_SELECT` | 2 | `0x1401e48c6` |
+| `MAPMODE_MISSILE_TYPE` | 3 | `0x1401e499f` |
+| `MAPMODE_INSTRUMENTS` | 2 (default) | created `0x1401e2a90`, attached to the root at `0x1401e2ab3`, no stage write |
+
+The seven `MAPMODE_FLEET_OVERLAY` children are the coloured missile-readiness rectangles, not
+the panel: each is created as a bare `Gui` (`0x14012a910`), gets **no sprite**, then
+`+0x8ec = 1` (mesh render) and `+0x8f0 = 0x01RRGGBB` — an alpha of `1/255`, i.e. a hairline
+flash (`Body_DrawMeshPolygon` `0x14004d8e0` computes `alpha = (rgb>>24)/255 * bodyAlpha`).
+They are at `0x41 - 4 = 0x3d` and are practically invisible; they are not the surface that
+covers the knobs.
+
+### 8.2b Attach rebases the stage, which is why "write it after `Add`" matters
+
+`Body::Add` (`0x140019ab0`, the `vtable+0x50` slot used by `Gui_CreateStdChild`) does
+
+```c
+iVar2 = parent->stage;                                  // +0x8d8
+if (parent->master is a Body) iVar2 = Body_GetInheritedStage(parent->master, iVar2);
+child->stage -= iVar2;                                  // 0x140019b92
+```
+
+so an element that is fully built *before* being attached ends up with a **relative** stage,
+while one whose stage is written *after* the attach keeps the absolute number it is given.
+Both the vanilla knobs (`SetBackground_` x2 -> `Load` -> attach? no: attach first, then
+`+0x8d8 = 2` at `0x1401e47ab`) and CCU (`Gui_CreateStdChild` attaches, then
+`configure_native_knobs` writes `+0x8d8 = 2`) write the stage **after** the attach, so both
+store `2` and their effective layer is `panel 0x41 + 2 = 0x43`. Nothing to fix here — but it
+means any future change must keep writing the stage after creation, never rely on the
+constructor default.
+
+### 8.3 Where each thing actually lands, and what is left
+
+Layers are `stage + sprite+0x114` (`Body_UpdateHudMarkers` `0x14002d7b0`, clamp `0..0x45`):
+
+| surface | stage | `sprite+0x114` | layer | drawn by |
+|---|---|---|---|---|
+| `detachment_back` (panel sprite 0) | 0x41 | `-1` | 0x40 | loop `0x3c..0x45` |
+| `fleet_panel_03`, `fleet_panel_04` (sprites 2, 3) | 0x41 | 0 | 0x41 | loop `0x3c..0x45` |
+| **face** (built `fleet_panel_01`\|`_04`, sprite 1) | 0x41 | `2` | **0x43** | loop `0x3c..0x45` |
+| `MAPMODE_MISSILE_SW` x4, `MAPMODE_MISSILE_FIRE`, `MAPMODE_MISSILE_TYPE_SELECT` | 2 | 0 | **0x43** | loop `0x3c..0x45` |
+| `MAPMODE_MISSILE_TYPE` | 3 | 0 | 0x44 | loop `0x3c..0x45` |
+| `MAPMODE_FLEET_OVERLAY` x7 (mesh) | `-4` | 0 | 0x3d | loop `0x3c..0x45` |
+| `CCU_KNOBS` v0.3.62 | 2 | 0 | **0x43** | loop `0x3c..0x45` |
+| `CCU_KNOBS` v0.3.61 | 2 | `-1` | 0x42 | loop `0x3c..0x45` |
+
+So the layers the follow-up asked about are: **`MAPMODE_FLEET` = `0x41`, its face and the
+missile cluster = `0x43`, `MAPMODE_MISSILE_TYPE` = `0x44`, the overlay flashes = `0x3d`** —
+all well above `MAPMODE_SHADOW` (`0x3f` except the flashes) and all far above the 6..0x27
+`Hud_MarkerRenderLayers` band. The "campaign layer 6" model of v0.3.61/§3 was therefore never
+about this panel; it only ever described where a *standalone* low-stage element could be drawn.
+
+Caveat on the "drawn by" column: the 6..0x27 floor of `Hud_MarkerRenderLayers` is
+instruction-verified (`0x1402fd1e0`-`0x1402fd1f2`), but `MAPMODE_INSTRUMENTS` is created with
+the *default* stage 2 (`0x1401e2a90`, no `+0x8d8` write, attached to the root at `0x1401e2ab3`)
+and is plainly visible in game with its 3 sprites at layers 2..3. So some pass does draw
+layers below 6 on the map, and the exact pass that draws the `0x3c..0x45` band for the cockpit
+is not finally proven here (the map scene's loop at `0x14030cea6` is the best candidate because
+`MAP_CHART` is at `0x3f` and its draw is the one that calls `handlePauseUnpause`). This does
+not change the recommendation: the knobs have to be *strictly above* `0x43`, which works under
+either pass.
+
+This also settles the ordering question in the follow-up: within one layer the parent's own
+sprite markers are appended before the recursion into children, so a child at the parent's
+layer is drawn *after* the parent's sprites, and a child at `layer+1` is drawn in the next
+layer up. A child at `layer-1` is the only position that can be covered by the parent's own
+art. That is what v0.3.61 did; v0.3.62 fixed it, and yet the knobs stayed invisible — so an
+extra layer of separation is the safe next step (§8.4) plus the child-side checks below.
+
+**What is left.** With `+0x114 = 0` the sprites are on `0x43`, the same layer as the face and
+the vanilla knobs, and after them in the array. The layer model therefore no longer explains
+the invisible knobs by itself, so the remaining causes are inside the child. Ranked:
+
+1. **Sprite scale.** `configure_native_knobs` writes `sprite+0x68`/`+0x6c` = `0.5`
+   (`KNOB_SCALE`). No vanilla builder writes those two fields for a knob sprite — the vanilla
+   knobs are 72x72 elements whose sprites keep the default. If `+0x68/+0x6c` are not the
+   per-sprite scale but an extent/step used by `Sprite_PrepareRenderQuad` `0x1402e02c0`, the
+   art can end up degenerate. Test: drop the two writes (or set `1.0`); the knob art rect is
+   80x82 and two knobs 62 px apart still fit at `1.0`.
+2. **Sprites appended after `GUI::Load`.** Every vanilla builder order is *sprites ->
+   `vtable+0x88` (Load) -> `resetGuiStrings` -> stage* (`0x1401e4744`/`0x1401e478b` then
+   `0x1401e4796` for the fuel handle). `Gui_CreateStdChild` `0x140202e30` runs its Load and
+   `resetGuiStrings` **before** CCU appends anything, and CCU never repeats them.
+   `GUI::Load` (`0x140163500`) only resolves the media name at `+0xe70` into `+0xe90`, so this
+   is *probably* harmless, but re-calling `child->vtable[+0x88](child)` after the four
+   `SetBackground_` calls costs nothing and makes the child identical to a vanilla knob
+   element in build order.
+3. **Element fields the `Gui` initializer leaves at the 5x5 defaults.** CCU overwrites
+   `+0x218/+0x21c` (size) and `+0x8f8`, but not `+0x488/+0x48c` (shake base). Only three
+   elements in the whole builder write `+0x488` — `MAPMODE_WIRES` (`0x1401e29ce`),
+   `MAPMODE_INSTRUMENTS` (`0x1401e2b75`) and `MAPMODE_FLEET` itself (`0x1401e3320`) — and the
+   vanilla knob children do **not**, so CCU matches them and the knobs follow the panel
+   through the parent. Not a candidate.
+
+One-run diagnostic (a single `log::info!` in `ensure_native_knobs`): print
+`panel+0x8d8`, `Body_GetInheritedStage(panel, 0)` (`0x140033b00`), `child+0x8d8`,
+`child+0x910`, and for sprite 0: `+0x114`, `+0x78`, `+0x68`, `+0x128`, `+0x118`. Expected with
+v0.3.62: `0x41`, `0x41`, `2`, `1`, `0`, non-zero, `0.5`, `1.0`, `1.0`. If `+0x78` is zero the
+animation did not resolve (name/`asFileName` argument); if `+0x910` is zero the body is being
+culled by the zoom range (`+0x914/+0x918`, default `999/0` from `0x1400495d4`).
+
+### 8.4 Recommended stage
+
+* **Keep `CCU_KNOBS` under `MAPMODE_FLEET`** — the parent is what gives it the panel's
+  transform, opacity chain and `+0x954`, and what hides it with the panel.
+* **Set `child+0x8d8 = 3`**, i.e. final layer `0x41 + 3 = 0x44`. Rationale:
+  * above the face and every missile control (`0x43`) by construction, no reliance on
+    registration order inside a layer;
+  * one layer **below the cursor** (`0x45`), so the pointer always stays on top — the
+    "covers the cursor" risk is avoided, and the M11 re-submit hack is not needed for the
+    knobs;
+  * inside the `0x3c..0x45` loop, i.e. **before the map post**, so the knobs get the same
+    `brightness`/`contrast`/`glitch`/`screen_on` as the panel face;
+  * `0x44 > 0x3f`, so — exactly like the panel face — the knobs are **not** dimmed by
+    `MAPMODE_SHADOW`. That is the correct match, not a bug: the panel itself is above the
+    shadow. Asking for "below the shadow" would put the knobs at `<= 0x3e`, i.e. *under* the
+    face at `0x43`, which is the v0.3.61 failure again.
+  * `0x44` is also the stage of the prelanding `BLACK` and dialogs. While such a screen is up
+    the map cockpit is covered anyway and CCU's own `map_ready()`/prelanding gates stop the
+    overlay, so no new predicate is needed; if that ever becomes a problem, `0x45` is the
+    alternative at the cost of sharing the cursor's layer.
+* `0x45` itself (stage 4) works too but sits on the cursor's layer; whether the cursor wins
+  then depends on marker order in that layer. Prefer `0x44`.
+* `0x44` is shared with `MAPMODE_MISSILE_TYPE` (the warhead-name label, stage 3,
+  `0x1401e499f`). It is created before `CCU_KNOBS`, draws at panel-local `(135,-505)` and does
+  not overlap the knobs, so the only effect is that the knobs are drawn after it — harmless.
+* Do **not** compute a stage from the campaign band (6..0x27): the panel is not there. If the
+  mod ever needs to be independent of the panel's stage, compute it at runtime:
+  `child+0x8d8 = 0x44 - Body_GetInheritedStage(panel, 0)` with `0x140033b00` — that is exact
+  without hard-coding `0x41`, and it stays correct if a future patch moves the panel.
+* Combine with §8.3 item 1 (drop the `0.5` sprite scale) — the stage fix alone will not help
+  if the art is degenerate.
+
+### 8.5 Correction of the shading model in §4
+
+Because the panel and its knobs are at `0x43`/`0x44` (above `MAPMODE_SHADOW` at `0x3f`), the
+sentence in n3 §3.4/04 §3.1 item 2 that the knobs are darkened by `pnl_shadows` is wrong for
+`MAPMODE_FLEET`: the shadow overlay darkens the `0x3c..0x3e` widgets (and everything in the
+6..0x27 band), not this panel. The panel's faces are shaded only by the map post-process and
+the ESC/landing overlays, which is exactly the regime an M11 seam cannot reproduce (post) and
+a `0x3c..0x44` element can (post). The counter/button at M11 remain the right choice only
+because they belong to the post-post roster block (`0x14030d9b5`), not because of the shadow.
