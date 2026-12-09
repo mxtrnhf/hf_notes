@@ -129,3 +129,18 @@ Two gaps remained:
 If the counter is still invisible, the next check is whether the element receives a **type-1**
 marker (`Hud_MarkerType1Render` `0x1402e1140` calls the draw virtual at `+0x238`) or only a
 type-2 sprite marker; the fallback is a native `Panel` text child or a `TextGrid`/art label.
+
+## v0.3.66 follow-up
+
+v0.3.65 announced the counter backing sprite but the patch did not actually land; v0.3.66 adds
+it for real:
+
+* `sprite_unset` at zero scale gives the counter a sprite/marker while staying invisible.
+* `Body_UpdateHudMarkers` registers a body for the **type-1** draw-virtual pass when
+  `(*(u8*)(body+0x1c0) & 5) == 5`. A plain `Gui` child only gets the type-2 sprite marker, so
+  `Hud_MarkerType1Render` never calls its `Gui_Draw` text path. v0.3.66 copies those low flags
+  from `MAPMODE_MISSILE_TYPE` and ORs `5`.
+* One-shot probe: `CCU: counter probe flags1c0=… code=… stage=… opacity=… text_len=…
+  font_len=… sprites=…`.
+* Button feedback: hover `button_artillery_on`, pressed `button_artillery_check` for six ticks,
+  and `switch_press` again; the click handler no longer requires `OVERLAY_LIVE`.
