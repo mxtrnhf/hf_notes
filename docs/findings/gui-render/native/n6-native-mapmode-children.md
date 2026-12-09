@@ -68,7 +68,7 @@ For each of `CCU_BTN`, `CCU_KNOB_L`, `CCU_KNOB_R`, `CCU_COUNT`:
 |---|---|---|---|---|---|---|
 | `CCU_BTN` | 2 | `0x43` | 1 | 1 | 0 | `button_artillery`, 86x41 at `(1292.5,280.5)` |
 | `CCU_KNOB_L/R` | 2 | `0x43` | 0 | 1 | 1 | shadow + `radio_switch_01`, 40x41 at `(1355/1417,253)` |
-| `CCU_COUNT` | 3 | `0x44` | 0 | 0 | 0 | `dinpro_18_black`, `0x00c2b7a5`, align 2, 114x21 |
+| `CCU_COUNT` | 3 | `0x44` | 0 | 0 | 0 | `radio_20`, white, blend 2, align 2, 114x21, `sign_shell_hi` icon |
 
 Positions are parent-local: `screen_centre - half_extents - panel_base(+0x488/+0x48c)`.
 The knobs keep the 0.5 sprite scale and the native shadow offset `+5/+10`.
@@ -186,3 +186,27 @@ CCU: counter probe meta=… code=… stage=… ready=… opacity=… computed=�
 
 `ready` is `+0x910`, `computed` is the cached inherited opacity `+0x98c`, and `screen` is the
 cached projected position `+0x95c/+0x960`.
+
+## v0.3.68: the counter's original look
+
+The native counter first used `dinpro_18_black`, which is not what the pre-native CCU counter
+looked like. The overlay's original (v0.3.45–v0.3.63) counter was `radio_20`, the same face the
+game gives `MAPMODE_CARGO_GOLD` and `MAPMODE_RP`: 19x21 glyph cells with the dark readout box
+baked into the art, digits and space only, drawn white with blend 2 and alignment 2. Six cells
+are exactly the 114 px box.
+
+The shell label was `Animation sign_shell_hi` of `Media/Tex/Midground2.res` (rect
+4056,2512,13x29, hotspot 6,14), drawn at screen `(1481.75, 296.0)`, scale 0.5, tint
+`0xFFC2B7A5`. v0.3.68 puts it back as an ordinary sprite of the counter element, so the sprite
+pass draws it with the panel:
+
+| field | value |
+|---|---|
+| sprite | `sign_shell_hi`, index 0 (element stage 3 lands it on layer `0x44`) |
+| position | counter centre + `(67.25, 8.5)` = screen `(1481.75, 296.0)` |
+| scale | `0.5` (6.5x14.5 px) |
+| colour | RGBA `(194, 183, 165, 255)/255` = `0xFFC2B7A5` |
+
+The counter element's centre is `(1414.5, 298.0)`, which is the vertical centre of the old
+line (top 287.5 + 21/2), so `Gui_Draw`'s centred label and the sprite land exactly where the
+seam-drawn counter and icon were. Probe expectation: `font_len=8`, `text_len=6`, `sprites=1`.
