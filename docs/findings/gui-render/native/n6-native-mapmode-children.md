@@ -1,0 +1,103 @@
+# Native `MAPMODE_FLEET` children: knobs, counter and artillery button
+
+Program `Highfleet.exe.unpacked.exe v1.163`, image base `0x140000000`. Implemented in
+`hf_ccu v0.3.64`. **Code-derived** (`[code]`); the maintainer runs the in-game check.
+
+This replaces the seam-drawn overlay with native cockpit controls. The engine now owns their
+visibility, lighting, depth, shake and lifetime; no per-frame draw decision remains.
+
+## Why a return hook
+
+`initializeFleetMapGui?` `0x1401e2300` creates `MAPMODE_FLEET` and its vanilla controls in one
+pass, then sets the panel `Link` at `0x1401e332b`. The function has exactly one `RET`
+(`0x1401e4a85`); the epilogue block at `0x1401e4a7c` is:
+
+```text
+1401e4a79  MOV RSP, R11
+1401e4a7c  POP R15        <- detour site, 6 bytes stolen
+1401e4a7e  POP R14
+1401e4a80  POP R13
+1401e4a82  POP R12
+1401e4a84  POP RBP
+1401e4a85  RET
+```
+
+The hook is `detour_trampoline(0x1401e4a7c, 6)`: call the native builder, replay
+`pop r15/r14/r13`, jump to `0x1401e4a82`. At the detour site `RSP` is 16-byte aligned (five
+saved registers below the entry `RSP`), which is what `preserved_call` expects; the saved
+registers are restored by the replayed pops, so the callback may clobber them. `R11` is no
+longer needed because `MOV RSP,R11` has already run. The panel Link is set, the cockpit tree
+is complete, and no early-return path exists.
+
+## Parent
+
+`MAPMODE_FLEET` is the node of the global `Link` at `0x143a13e90` (`node = +8`, i.e.
+`0x143a13e98`). It is stage `0x41`, so a child stage of 2 lands on layer `0x43` and stage 3 on
+`0x44`.
+
+## Seven-step native build
+
+For each of `CCU_BTN`, `CCU_KNOB_L`, `CCU_KNOB_R`, `CCU_COUNT`:
+
+1. `New(0xe70)` then `GUI_DefaultConstructor` (`0x14012a910`).
+2. Attach through the parent's vtable `+0x50` (`Node::add`) with two trailing zero arguments.
+3. `Body_ConfigureGuiShell` (`0x14016a350`, GUI vtable `+0x2c0`). The **caller** stack layout is
+   width `[rsp+0x20]`, height `[rsp+0x28]`, text `0x30`, backname `0x38`, focus `0x40`, use
+   `0x48`, font `0x50`, scale `0x58`; x/y are `XMM2`/`XMM3`. (The maintainer's list starts at
+   the callee-entry `[rsp+0x28]`, one slot higher because the return address is on the stack.)
+   All string pointers must be non-null; unused ones are `""`.
+4. `SetBackground_(child, 0, name, -1.0f, false, -1)`. The index becomes `Sprite+0x114` and is
+   added to the body stage by `Body_UpdateHudMarkers`; 0 keeps the campaign layer.
+   * Button: `button_artillery`.
+   * Knobs: `radio_switch_01_sh`, offset its sprite position `+0x58/+0x5c` by `+5/+10`, then
+     `radio_switch_01`.
+5. `GUI_Load` (`0x140163110`, vtable `+0x88`).
+6. `resetGuiStrings` (`0x14015cc30`), immediately after Load. The 1.163 body clears only
+   `mediaHandle` (`+0xb78`) and the four backname strings (`+0xab8`, `+0xad8`, `+0xaf8`,
+   `+0xb18`); it does **not** touch sprites, `guid`, fontname or text. That is why the click
+   path cannot resolve a missing `backnameFocus` and make the widget vanish.
+7. Set the final fields, in this order: sprite offsets/scales (knobs), fontname `+0xd88`
+   (`CopyString`), fontcolor `+0xa8c` (`0x00RRGGBB`), text `+0xca8`, align `+0xdb4`, stage
+   `+0x8d8`, and the flags. `Body::Add` rebases the stage at attach time, so the stage write
+   belongs after the build.
+
+## Control layout
+
+| guid | stage | layer | clickable | focusable | wheelable | art/text |
+|---|---|---|---|---|---|---|
+| `CCU_BTN` | 2 | `0x43` | 1 | 1 | 0 | `button_artillery`, 86x41 at `(1292.5,280.5)` |
+| `CCU_KNOB_L/R` | 2 | `0x43` | 0 | 1 | 1 | shadow + `radio_switch_01`, 40x41 at `(1355/1417,253)` |
+| `CCU_COUNT` | 3 | `0x44` | 0 | 0 | 0 | `dinpro_18_black`, `0x00c2b7a5`, align 2, 114x21 |
+
+Positions are parent-local: `screen_centre - half_extents - panel_base(+0x488/+0x48c)`.
+The knobs keep the 0.5 sprite scale and the native shadow offset `+5/+10`.
+
+## Input
+
+* The native button is matched in the `ClickFunc` (`0x14012f120`) hook by `guid` `CCU_BTN`;
+  the handler opens the shelling menu and swallows the click. It refuses while a warhead is
+  armed (`MAP_TARGET_TOOL`) or while the overlay is not live.
+* `Input_PushEvent` still detours, but only to swallow the left press/release and wheel over a
+  knob. The knob's `wheelable = 1` (`Body+0xa3b`) is set, but the event is consumed before the
+  engine's wheel handler, so CCU still owns the shelling amount. The tick writes the current
+  angle into each knob sprite's `+0x60`.
+* The counter text is copied into `GUI.text` (`+0xca8`) only when `counter_shells()` changes.
+
+## Removed
+
+The `Body_UpdateRenderTransform` stage detour, the M11 fallback draw, the `hgeFont` counter, the
+`GetAnimation`/`RenderEx` seam sprites, and the late tick/ensure creation path are gone.
+
+## Notes and risks
+
+* The return hook depends on `0x1401e4a7c` being the aligned saved-register block; the address
+  is re-checked in 1.163 and the function has one `RET`.
+* `GUI_ConfigureShell`'s width/height were verified against the callee: caller `0x20/0x28`,
+  callee-entry `0x28/0x30`.
+* `resetGuiStrings` clears only the media handle and backnames, confirmed from the 1.163 body.
+* Failure is logged once as `CCU: native controls not built: …`; success as
+  `CCU: native MAPMODE_FLEET controls built`.
+* If a control is missing, first check the parent Link `0x143a13e90+8`, the build log, and the
+  child's final `+0x8d8`/`+0x114` layer values.
+
+Related: [n4-panel-composite.md](n4-panel-composite.md), [../04-draw-order-and-symptoms.md](../04-draw-order-and-symptoms.md).
