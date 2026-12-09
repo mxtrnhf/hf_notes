@@ -377,3 +377,11 @@ Recorded only; nothing was applied.
   pointer signature than the direct call sites (vtable slot reuse), which would change the
   argument count again? Only `Gui_DrawAmmoPanel` and the initializer were seen through
   vtables here.
+
+## `CopyString` requires an explicit count
+
+`CopyString` (`0x1400056e0`) is `EscadraName * CopyString(EscadraName *dst, char *src,
+ulonglong count)`: length is the third argument, not an implicit `strlen`. A plain C-string
+assignment must call `EscadraName_AssignFromCStr` (`0x140015390`, resets the name to SSO
+capacity and passes `strlen`); a two-argument `CopyString` call leaves `r8` stale, which either
+writes a wrong-length string or throws `stringTooLongError` (`0xe06d7363`).

@@ -57,7 +57,8 @@ For each of `CCU_BTN`, `CCU_KNOB_L`, `CCU_KNOB_R`, `CCU_COUNT`:
    `+0xb18`); it does **not** touch sprites, `guid`, fontname or text. That is why the click
    path cannot resolve a missing `backnameFocus` and make the widget vanish.
 7. Set the final fields, in this order: sprite offsets/scales (knobs), fontname `+0xd88`
-   (`CopyString`), fontcolor `+0xa8c` (`0x00RRGGBB`), text `+0xca8`, align `+0xdb4`, stage
+   (`EscadraName_AssignFromCStr` `0x140015390`), fontcolor `+0xa8c` (`0x00RRGGBB`),
+   text `+0xca8`, align `+0xdb4`, stage
    `+0x8d8`, and the flags. `Body::Add` rebases the stage at attach time, so the stage write
    belongs after the build.
 
@@ -121,9 +122,10 @@ Two gaps remained:
   `map_ready`, prelanding and the missile-targeting guard), added
   `CCU: button click …` / `CCU: shelling menu open=…` logs, and swaps the button sprite to
   `button_artillery_check` for six ticks as click feedback.
-* **Counter text.** The text element has no sprite, so `Body_UpdateHudMarkers` may not create
-  a marker/transform for it; `GUI.computedOpacity`/`screenPos` then stay unset and the native
-  text is invisible. v0.3.65 adds a zero-scale `sprite_unset` backing sprite to force
+* **Counter text.** *(Superseded by the v0.3.67 correction below: the real cause was the
+  broken `CopyString` call, not a missing sprite/marker.)* The text element has no sprite, so
+  `Body_UpdateHudMarkers` may not create a marker/transform for it; `GUI.computedOpacity`/
+  `screenPos` then stay unset and the native text is invisible. v0.3.65 adds a zero-scale `sprite_unset` backing sprite to force
   marker registration/transform while remaining visually invisible.
 
 If the counter is still invisible, the next check is whether the element receives a **type-1**
@@ -144,3 +146,43 @@ it for real:
   font_len=… sprites=…`.
 * Button feedback: hover `button_artillery_on`, pressed `button_artillery_check` for six ticks,
   and `switch_press` again; the click handler no longer requires `OVERLAY_LIVE`.
+
+## v0.3.67 correction: `CopyString` needs an explicit count
+
+The two invisible-font and crash reports have one cause. `CopyString` (`0x1400056e0`) is not a
+C-string setter: its prototype is
+
+```text
+EscadraName * CopyString(EscadraName *dst, char *src, ulonglong count)
+```
+
+so a normal assignment must go through `EscadraName_AssignFromCStr` (`0x140015390`), which sets
+`length = 0`, `maxLength = 0xf`, terminates the inline buffer, and calls
+`CopyString(this, text, strlen(text))`. Calling `CopyString` with only two arguments leaves the
+third register (`r8`) holding whatever the previous code left there:
+
+* a small stale value writes a wrong-length font name/text (usually length 0), which is why the
+  counter's `Gui_Draw` had no font and drew nothing;
+* a huge stale value makes `CopyString` take the growth path and call `stringTooLongError`,
+  which raises the C++ exception `0xe06d7363` seen in
+  `hf_ccu_v0.3.66.dll+0x1abec` → `Highfleet.exe+0x56e0` in the 2026-12-09 15:21 crash dump.
+
+v0.3.67 routes both counter assignments through `EscadraName_AssignFromCStr` and removes two
+speculative workarounds:
+
+* **No `meta` (`+0x1c0`) write.** `Body_UpdateHudMarkers` emits the **type-1** marker for every
+  body that passes the opacity gate and has the ready flag `+0x910`; the `(meta & 5) == 5`
+  test only appends a `Link` to `DAT_143faa620` (a map-object list) and is not required for
+  `Hud_MarkerType1Render` to call `Gui_Draw` at `+0x238`.
+* **No `sprite_unset` backing sprite.** `Gui_Draw` draws `text` with `fontname` from the type-1
+  marker; a sprite is not needed to get text on screen. The button and knob sprites are drawn
+  by the ordinary sprite-marker path.
+
+The one-shot probe is now:
+
+```text
+CCU: counter probe meta=… code=… stage=… ready=… opacity=… computed=… screen=(…,…) text_len=… font_len=… sprites=…
+```
+
+`ready` is `+0x910`, `computed` is the cached inherited opacity `+0x98c`, and `screen` is the
+cached projected position `+0x95c/+0x960`.
