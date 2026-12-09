@@ -208,3 +208,32 @@ The classic "visible until I open a panel" is usually the HUD-marker opacity rul
 * Whether a body can be in both the P1 sprite list and a stage-loop layer array and be
   drawn twice in one frame without the abort case. The lists are separate; the marker
   path is repeated in loop 2, the sprite path is not.
+
+## 7. In-game check: the M11-only overlay draw (CCU v0.3.59)
+
+CCU v0.3.59 moved the whole strategic-map overlay from the stage-loop detour to M11, on the
+reasoning above. The 2026-12-09 12:19 run (`Highfleet_2026-12-09_12-19-31.log`) showed four
+regressions; v0.3.60 reverted it (commit `d181641`).
+
+| case | what happened | why |
+|---|---|---|
+| landed / missile panel | knobs read at the wrong brightness | the knobs sit on the missile panel, which is drawn before the post; M11 is after it, so they lost the post's time-of-day/event lightness |
+| missile target selection | overlay gone | `map_ready()` includes `MAP_TARGET_TOOL`, which is set after the first stage loop but before M11; the stage draw had already run, the M11 draw was gated off |
+| landing ship selection | overlay stayed over the black landing screen | the map stage loop does not reach the cursor there, so the old detour did not fire; M11 does fire in the same renderer |
+| ESC shade | overlay/button gone | the shade/active-dialog state is changed after the stage loop and before M11, so the same gate flips between the two draw sites |
+
+The general lesson: **the draw site is also a time in the frame.** `map_ready()`,
+`COCKPIT_BUILT` and `shade_pass_active()` are not pure predicates; the game mutates their
+inputs between the stage loop and M11.
+
+The correct split, not yet implemented:
+
+* knobs (and anything on the missile/instruction panels, inside the post) stay on the
+  `Body_UpdateRenderTransform` stage-loop detour;
+* the counter and button (on `MAPMODE_FLEET`, which is re-drawn after the post) move to M11;
+* the M11 side is gated on the state current at M11, and the stage side keeps the stale-state
+  behaviour that keeps the controls visible through targeting and the ESC shade;
+* hide both during the landing ship-selection screen.
+
+The cursor is already handled by the stage detour for the knobs; the M11 side needs the
+`Hud_DrawSpriteAt` re-submit when its counter/button covers the pointer.
