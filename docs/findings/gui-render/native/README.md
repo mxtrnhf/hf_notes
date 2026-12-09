@@ -13,5 +13,7 @@ the **native** owner of each state and the native way to attach the overlay art.
 | [n1-missile-targeting.md](n1-missile-targeting.md) | What missile target selection actually changes, and the predicate that should gate the overlay |
 | [n2-landing-esc.md](n2-landing-esc.md) | Landing ship-selection and ESC: native visibility state |
 | [n3-native-attachment.md](n3-native-attachment.md) | How the panels and their knob sprites are drawn; attaching overlay art natively |
+| [n4-panel-composite.md](n4-panel-composite.md) | Why the native knob child is under `MAPMODE_FLEET`, the panel composite, and shading |
+| [n5-cursor-landing.md](n5-cursor-landing.md) | Cursor vs the M11 button, and the post-landing button state |
 
 Parent index: [../README.md](../README.md). Draw order: [../04-draw-order-and-symptoms.md](../04-draw-order-and-symptoms.md).
