@@ -187,7 +187,7 @@ CCU: counter probe meta=… code=… stage=… ready=… opacity=… computed=�
 `ready` is `+0x910`, `computed` is the cached inherited opacity `+0x98c`, and `screen` is the
 cached projected position `+0x95c/+0x960`.
 
-## v0.3.68: the counter's original look
+## v0.3.69: the counter's original look
 
 The native counter first used `dinpro_18_black`, which is not what the pre-native CCU counter
 looked like. The overlay's original (v0.3.45–v0.3.63) counter was `radio_20`, the same face the
@@ -197,7 +197,7 @@ are exactly the 114 px box.
 
 The shell label was `Animation sign_shell_hi` of `Media/Tex/Midground2.res` (rect
 4056,2512,13x29, hotspot 6,14), drawn at screen `(1481.75, 296.0)`, scale 0.5, tint
-`0xFFC2B7A5`. v0.3.68 puts it back as an ordinary sprite of the counter element, so the sprite
+`0xFFC2B7A5`. v0.3.69 puts it back as an ordinary sprite of the counter element, so the sprite
 pass draws it with the panel:
 
 | field | value |
@@ -210,3 +210,6 @@ pass draws it with the panel:
 The counter element's centre is `(1414.5, 298.0)`, which is the vertical centre of the old
 line (top 287.5 + 21/2), so `Gui_Draw`'s centred label and the sprite land exactly where the
 seam-drawn counter and icon were. Probe expectation: `font_len=8`, `text_len=6`, `sprites=1`.
+
+Version note: the v0.3.68 build bumped only the version and changelog; the source patch did not
+land in it. The real change is v0.3.69.
