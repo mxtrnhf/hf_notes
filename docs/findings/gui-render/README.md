@@ -20,6 +20,10 @@ is the parent reconciliation** and resolves the one place they disagreed.
 | [02-map-gui-lifecycle.md](02-map-gui-lifecycle.md) | registry, `+0x48` states, map modes, per-frame property pass, destroy/rebuild |
 | [03-signatures-and-call-sites.md](03-signatures-and-call-sites.md) | true native signatures and hidden stack arguments (HGBB lesson) |
 | [04-draw-order-and-symptoms.md](04-draw-order-and-symptoms.md) | verified frame order, symptom → mechanism, routing rules, corrections |
+| [05-gui-render-element-pass.md](05-gui-render-element-pass.md) | rewritten, verified branch reference for `Gui_RenderElementPass` (34 identifiers, 30 bodies) |
+| [element-pass-dispatch.md](element-pass-dispatch.md) | dispatch/control-flow evidence: compares, bodies, exits, artifacts |
+| [element-pass-semantics-a.md](element-pass-semantics-a.md) | rows 1–15 evidence, helper/ABI census, field offsets |
+| [element-pass-semantics-b.md](element-pass-semantics-b.md) | rows 16–30, globals/statics, `END_BRIEFING_TRAJ` evidence |
 
 ## The short answer
 
