@@ -24,6 +24,7 @@ Start with the [weapons index](weapons-index.md): it links routines, corrections
 - [Zenith steering](zenith-steering.md)
 - [Cluster bomblet lifetime](cluster-bomblet-ttl.md)
 - [Logic 120: delayed airbrake warhead](logic-120-delayed-airbrake-warhead.md)
+- [Rocket ammo fields ignored by FireShell](rocket-ammo-fields.md) — cases 51/52/54/55 never copy `penetrative_power`/`incendiary_power`; AP stays 0, incendiary stays 100
 
 ## Battle results
 
